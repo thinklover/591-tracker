@@ -22,8 +22,8 @@ PAGE_DELAY = 2  # 每頁間隔秒數，避免對 591 造成負擔
 MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
 DEFAULT_WINDOW = 70  # 分鐘；找不到上次成功執行時（首次執行、dry run）
-MAX_DETAILS = 50  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘慢慢補齊）
-MIN_REGION_DETAILS = 10  # 多縣市分組時，每個縣市至少分到的詳情名額
+MAX_DETAILS = 150  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘下次補齊）
+MIN_REGION_DETAILS = 30  # 多縣市分組時，每個縣市至少分到的詳情名額
 
 
 def now() -> str:
@@ -90,7 +90,7 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
         for s in sources:
             if queues[s] and len(todo) < limit:
                 todo.append((s, *queues[s].pop(0)))
-    stat = {"ok": 0, "gone": 0, "retry": 0}
+    stat = {"ok": 0, "gone": 0, "error": 0, "retry": 0}
     problems: list[str] = []
     for i, (source, listing_id, url) in enumerate(todo):
         if i:
@@ -102,7 +102,8 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
             d, contact = parse_detail(source, client.fetch_html(url))
         except (DetailParseError, NuxtParseError) as e:
             row.update(status="error", error=str(e)[:300])
-            stat["gone"] += 1
+            stat["error"] += 1
+            problems.append(f"{source} {listing_id} 無法解析：{e}"[:300])
         except FetchError as e:
             if re.search(r"回應狀態 (404|410)", str(e)):
                 row.update(status="gone", error=str(e)[:300])
@@ -117,16 +118,16 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
         store.save_detail(row)
         if contact:
             store.save_contact({"source": source, "listing_id": listing_id, "fetched_at": row["fetched_at"], **contact})
-    total = counts.setdefault("details", {"ok": 0, "gone": 0, "retry": 0})
+    total = counts.setdefault("details", {"ok": 0, "gone": 0, "error": 0, "retry": 0})
     for k, v in stat.items():
         total[k] += v
     where = "、".join(REGIONS.get(r, str(r)) for r in regions)
-    print(f"[{where} 詳情] 抓 {len(todo)} 筆：成功 {stat['ok']}、下架或無法解析 {stat['gone']}、稍後重試 {stat['retry']}",
+    print(f"[{where} 詳情] 抓 {len(todo)} 筆：成功 {stat['ok']}、已下架 {stat['gone']}、無法解析 {stat['error']}、稍後重試 {stat['retry']}",
           flush=True)
     for p in problems:
         print(f"::warning::詳情頁 {p}", file=sys.stderr)
     # 全部失敗多半是 591 改版或被擋，標成錯誤讓 Actions 通知
-    if todo and stat["ok"] == 0 and stat["gone"] + stat["retry"] >= 5:
+    if todo and stat["ok"] == 0 and stat["gone"] + stat["error"] + stat["retry"] >= 5:
         return [f"詳情頁全部失敗（{len(todo)} 筆），591 可能改版或擋下了請求"]
     return []
 

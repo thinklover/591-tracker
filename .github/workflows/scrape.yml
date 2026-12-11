@@ -16,9 +16,9 @@ on:
         required: false
         default: "auto"
       details:
-        description: 最多抓幾筆詳情頁，多縣市時平均分給各縣市、每縣市至少 10 筆（平常 50；要一次補齊可填 500，約需 25 分鐘）
+        description: 最多抓幾筆詳情頁，多縣市時平均分給各縣市、每縣市至少 30 筆（平常 150；要一次補齊可填 500，約需 25 分鐘）
         required: false
-        default: "50"
+        default: "150"
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
       - run: python -m scraper
         env:
           PAGES: ${{ inputs.pages || 'auto' }}
-          DETAILS: ${{ inputs.details || '50' }}
+          DETAILS: ${{ inputs.details || '150' }}
           SCRAPE_GROUP: ${{ inputs.group }}
           SCRAPE_TRIGGER: ${{ github.event_name }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
