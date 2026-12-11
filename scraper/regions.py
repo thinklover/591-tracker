@@ -1,7 +1,7 @@
 """縣市代碼與排程分組。
 
 591 的 region 代碼（租屋、商用相同），2026-12 實際逐一查證；9、16、18、20、27 以後不是縣市。
-GROUPS 的 cron 是 .github/workflows/scheduler.yml 啟動各分組的時間（每小時 :05、:35），
+GROUPS 的 cron 是 Claude Code 定時任務啟動各分組的時間（每小時 :05、:35），
 必須與 docs/app.js 的 GROUPS 一致（網站推算下次更新時間）。
 """
 from __future__ import annotations
@@ -21,9 +21,9 @@ GROUPS: dict[str, dict] = {
     "taichung": {"name": "台中市", "regions": [8], "cron": "5,35 * * * *"},
     "tainan": {"name": "台南市", "regions": [15], "cron": "5,35 * * * *"},
     "kaohsiung": {"name": "高雄市", "regions": [17], "cron": "5,35 * * * *"},
-    "north": {"name": "北部其他", "regions": [2, 4, 5, 7, 21], "cron": "5 * * * *"},
+    "north": {"name": "北部其他", "regions": [2, 4, 5, 7, 21], "cron": "5,35 * * * *"},
     "south": {"name": "中南東其他", "regions": [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26],
-              "cron": "5 */2 * * *"},
+              "cron": "5,35 * * * *"},
 }
 
 
