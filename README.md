@@ -4,7 +4,7 @@
 
 - 網站：<https://thinklover.github.io/591-tracker/>
 - 爬蟲：`scraper/`（Python，GitHub Actions 每 10 分鐘執行）
-- 資料庫：`supabase/schema.sql`；Edge Function：`supabase/functions/trigger-scrape`
+- 資料庫：`supabase/schema.sql`
 - 網站：`docs/`（GitHub Pages，免 build）
 
 ## 安裝步驟
@@ -40,20 +40,7 @@ repo → Settings → Secrets and variables → Actions：
 ### 5. 啟用 GitHub Pages
 Settings → Pages → Deploy from a branch → `main` / `/docs`。
 
-### 6. 部署 Edge Function（「立即更新」按鈕）
-1. 到 GitHub 建立 fine-grained personal access token：只選這個 repo，權限 **Actions: Read and write**。
-2. 安裝 [Supabase CLI](https://supabase.com/docs/guides/cli) 後執行：
-
-```sh
-supabase login
-supabase link --project-ref <專案 ref>
-supabase secrets set GITHUB_TOKEN=<剛才的 token>
-supabase functions deploy trigger-scrape
-```
-
-3 分鐘內已執行過會拒絕。沒部署時網站其他功能仍正常。
-
-### 7. 測試
+### 6. 測試
 Actions → **scrape** → Run workflow（頁數預設 auto，也可填固定頁數）。
 
 ## 本機執行
