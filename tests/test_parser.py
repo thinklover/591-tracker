@@ -40,3 +40,10 @@ class ParserTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_cover_from_photo_list(self):
+        from scraper.listings import _cover
+        self.assertEqual(_cover({"cover": "https://a/1.jpg"}), "https://a/1.jpg")
+        self.assertEqual(_cover({"photoList": ["https://a/2.jpg"]}), "https://a/2.jpg")
+        self.assertEqual(_cover({"photoList": [{"src": "https://a/3.jpg"}]}), "https://a/3.jpg")
+        self.assertIsNone(_cover({"photoList": [None, {"x": 1}]}))

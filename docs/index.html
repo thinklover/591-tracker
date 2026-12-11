@@ -5,18 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>591 物件追蹤</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>591 物件追蹤<small>台北市</small></h1>
-  <div class="run">
-    <span id="run" role="status">讀取中…</span>
-    <button id="refresh" type="button" disabled>立即更新</button>
-    <span id="refresh-msg" class="refresh-msg" role="status"></span>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z"/></svg></span>
+      <div>
+        <h1>591 物件追蹤</h1>
+        <p class="sub">台北市・每 10 分鐘自動更新</p>
+      </div>
+    </div>
+    <div class="run">
+      <div class="run-info">
+        <span id="run" class="pill" role="status"><span class="dot"></span><span id="run-text">讀取中…</span></span>
+        <span id="next" class="next"></span>
+      </div>
+      <button id="refresh" class="btn primary" type="button" disabled>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+        <span class="label">立即更新</span>
+      </button>
+      <span id="refresh-msg" class="refresh-msg" role="status"></span>
+    </div>
   </div>
 </header>
+
 <main>
   <p id="notice" class="notice" role="status" hidden></p>
   <section id="setup" class="setup" hidden>
@@ -24,17 +39,41 @@
     <p>請在 <code>docs/config.js</code> 填入 <code>SUPABASE_URL</code> 與 <code>SUPABASE_ANON_KEY</code>，步驟請見
       <a href="https://github.com/thinklover/591-tracker#readme">README</a>。</p>
   </section>
+
   <div id="app" hidden>
-    <div class="tabs" role="tablist" aria-label="物件來源">
-      <button role="tab" id="tab-rent" aria-controls="list" data-source="rent">租屋</button>
-      <button role="tab" id="tab-business" aria-controls="list" data-source="business">商用</button>
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="物件來源">
+        <button role="tab" id="tab-rent" aria-controls="list" data-source="rent">租屋</button>
+        <button role="tab" id="tab-business" aria-controls="list" data-source="business">商用</button>
+      </div>
+      <div class="toolbar-end">
+        <div class="seg" role="group" aria-label="顯示方式">
+          <button type="button" data-view="cards" aria-pressed="false" title="卡片">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>
+            <span>卡片</span>
+          </button>
+          <button type="button" data-view="table" aria-pressed="false" title="列表">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+            <span>列表</span>
+          </button>
+        </div>
+        <button id="export" class="btn" type="button">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>匯出 Excel</span>
+        </button>
+      </div>
     </div>
-    <form id="filters">
-      <label class="wide">關鍵字<input name="q" type="search" placeholder="標題或地址"></label>
+
+    <p class="source-link">資料來源：<a id="source-link" target="_blank" rel="noopener noreferrer"></a></p>
+
+    <form id="filters" class="panel">
+      <label class="wide">關鍵字
+        <span class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input name="q" type="search" placeholder="標題或地址"></span>
+      </label>
       <label>行政區<select name="district"><option value="">全部</option></select></label>
       <label>類型<select name="kind"><option value="">全部</option></select></label>
-      <label>租金（元）<span class="range"><input name="pmin" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金">–<input name="pmax" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
-      <label>坪數<span class="range"><input name="amin" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數">–<input name="amax" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
+      <label>租金（元）<span class="range"><input name="pmin" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金"><i>–</i><input name="pmax" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
+      <label>坪數<span class="range"><input name="amin" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數"><i>–</i><input name="amax" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
       <label>排序<select name="sort">
         <option value="new">最新在前</option>
         <option value="price.asc">租金低到高</option>
@@ -42,19 +81,30 @@
         <option value="area_ping.asc">坪數小到大</option>
         <option value="area_ping.desc">坪數大到小</option>
       </select></label>
-      <button type="reset">清除篩選</button>
+      <button type="reset" class="btn ghost">清除篩選</button>
     </form>
+
     <section id="list" role="tabpanel">
-      <p id="count" role="status"></p>
-      <table>
-        <thead><tr><th>物件</th><th>租金</th><th>類型</th><th>坪數</th><th>樓層</th><th>地址</th><th>首次看到</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <button id="more" type="button" hidden>載入更多</button>
+      <p id="count" class="count" role="status"></p>
+      <div id="cards" class="cards"></div>
+      <div id="table-wrap" class="table-wrap">
+        <table>
+          <thead><tr><th>物件</th><th class="r">租金</th><th>類型</th><th class="r">坪數</th><th>樓層</th><th>地址</th><th>首次看到</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <p>沒有符合條件的物件</p>
+        <button type="button" class="btn" id="empty-reset">清除篩選</button>
+      </div>
+      <button id="more" class="btn more" type="button" hidden>載入更多</button>
     </section>
   </div>
 </main>
+<footer class="foot">資料來源：591 房屋交易網。本站僅追蹤公開列表，詳細內容請以 591 為準。</footer>
 <script src="config.js"></script>
+<script src="xlsx.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
