@@ -3,7 +3,7 @@
 每小時自動抓取 591 台北市「租屋」與「商用店面」的最新物件，存進 Supabase，並以靜態網站瀏覽。執行時完全不使用 AI。
 
 - 網站：<https://thinklover.github.io/591-tracker/>
-- 爬蟲：`scraper/`（Python，GitHub Actions 每小時第 17 分執行）
+- 爬蟲：`scraper/`（Python，GitHub Actions 每小時整點執行）
 - 資料庫：`supabase/schema.sql`；Edge Function：`supabase/functions/trigger-scrape`
 - 網站：`docs/`（GitHub Pages，免 build）
 
