@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 from .db import open_store
 from .detail import DetailParseError, parse_detail
 from .listings import SOURCES, age_minutes, page_url, parse_page
-from .mcp_client import MCPClient, MCPError
+from .fetch import make_client
+from .mcp_client import MCPError
 from .nuxt import NuxtParseError
 
 MCP_URL = "https://scrapling.use.tw/mcp"
@@ -39,7 +40,7 @@ def pages_arg(v: str) -> int | None:
     return n
 
 
-def scrape(client: MCPClient, source: str, pages: int | None, window: int,
+def scrape(client, source: str, pages: int | None, window: int,
            counts: dict, errors: list[str]) -> list[dict]:
     """pages 為 None 時自動決定頁數：該頁最後一筆的更新時間超過 window 分鐘就停。"""
     rows: dict[int, dict] = {}
@@ -73,7 +74,7 @@ def scrape(client: MCPClient, source: str, pages: int | None, window: int,
     return list(rows.values())
 
 
-def fetch_details(client: MCPClient, store, sources: list[str], limit: int, counts: dict) -> list[str]:
+def fetch_details(client, store, sources: list[str], limit: int, counts: dict) -> list[str]:
     """抓還沒有詳情的物件；暫時性錯誤下次再試，已下架或解析失敗則記錄下來不再重抓。"""
     queues = {s: store.missing_details(s, limit) for s in sources}
     todo = []
@@ -134,10 +135,14 @@ def main() -> int:
                     help=f"最多抓幾筆詳情頁，0 表示不抓（預設 {MAX_DETAILS}）")
     args = ap.parse_args()
 
-    token = os.environ.get("SCRAPLING_MCP_TOKEN")
-    if not token:
-        print("缺少環境變數 SCRAPLING_MCP_TOKEN", file=sys.stderr)
+    try:
+        client = make_client(os.environ.get("FETCH_MODE") or "auto",
+                             os.environ.get("SCRAPLING_MCP_URL") or MCP_URL, os.environ.get("SCRAPLING_MCP_TOKEN"))
+    except (ValueError, ImportError) as e:
+        print(f"無法建立抓取方式：{e}（請安裝 scrapling 或設定 SCRAPLING_MCP_TOKEN）", file=sys.stderr)
         return 2
+    print(f"抓取方式：{client.mode}（本機 {'可用' if client.local else '不可用'}、"
+          f"MCP {'可用' if client.mcp else '未設定'}）", flush=True)
 
     store = None if args.dry_run else open_store()
     if store is None and not args.dry_run:
@@ -159,7 +164,6 @@ def main() -> int:
     counts: dict = {s: {} for s in sources}
     errors: list[str] = []
     try:
-        client = MCPClient(os.environ.get("SCRAPLING_MCP_URL") or MCP_URL, token)
         for source in sources:
             rows = scrape(client, source, args.pages, window, counts, errors)
             counts[source]["unique"] = len(rows)
@@ -177,6 +181,9 @@ def main() -> int:
         if not isinstance(e, Exception):
             raise
     finally:
+        counts["fetch"] = dict(client.stats, last_local_error=client.last_local_error or None)
+        print(f"[抓取] 本機 {client.stats['local']} 次、MCP {client.stats['mcp']} 次、本機失敗 {client.stats['local_failed']} 次"
+              + (f"（最後錯誤：{client.last_local_error}）" if client.last_local_error else ""), flush=True)
         if store:
             store.finish_run(run_id, {
                 "finished_at": now(),
