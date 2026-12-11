@@ -9,6 +9,10 @@ on:
         description: 每個來源要抓的頁數（auto＝抓到上次執行之前的物件就停）
         required: false
         default: "auto"
+      details:
+        description: 最多抓幾筆詳情頁（平常 30；要一次補齊舊物件可填 500，約需 25 分鐘）
+        required: false
+        default: "30"
 
 permissions:
   contents: read
@@ -20,7 +24,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,6 +35,7 @@ jobs:
       - run: python -m scraper
         env:
           PAGES: ${{ inputs.pages || 'auto' }}
+          DETAILS: ${{ inputs.details || '30' }}
           SCRAPE_TRIGGER: ${{ github.event_name }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
