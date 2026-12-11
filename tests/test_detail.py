@@ -138,6 +138,35 @@ class FetchDetailsTest(unittest.TestCase):
         self.assertEqual(store.details, [])
 
 
+class DetailsOnlyTest(unittest.TestCase):
+    def test_retries_failed_and_stops_when_done(self):
+        store = FakeStore()
+        store.failed_details = lambda s, rg, n: [(7, "https://rent.591.com.tw/7")] if s == "rent" else []
+        pages = {"1": RENT, "2": RENT, "3": RENT, "7": RENT, "9": BUSINESS}
+        done: set = set()
+        real_missing = store.missing_details
+        store.missing_details = lambda s, rg, n: [x for x in real_missing(s, rg, n) if x[0] not in done]
+        store.failed_details_orig = store.failed_details
+        store.failed_details = lambda s, rg, n: [x for x in store.failed_details_orig(s, rg, n) if x[0] not in done]
+        orig_save = store.save_detail
+        store.save_detail = lambda row: (done.add(row["listing_id"]), orig_save(row))
+        client = mock.Mock()
+        client.stats = {"ok": 0, "failed": 0}
+        client.fetch_html.side_effect = lambda url: pages[url.rsplit("/", 1)[1]]
+        with mock.patch.object(m.time, "sleep"):
+            rc = m.details_only(client, store, ["rent", "business"], [1], 5)
+        self.assertEqual(rc, 0)
+        self.assertEqual(sorted(r["listing_id"] for r in store.details), [1, 2, 3, 7, 9])
+
+    def test_deadline(self):
+        store = FakeStore()
+        client = mock.Mock()
+        client.fetch_html.return_value = RENT
+        with mock.patch.object(m.time, "sleep"):
+            m.fetch_details(client, store, ["rent", "business"], [1], 10, {}, deadline=1)
+        self.assertEqual(store.details, [])
+
+
 if __name__ == "__main__":
     unittest.main()
 

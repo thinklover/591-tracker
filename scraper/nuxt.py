@@ -150,7 +150,34 @@ def _resolve(v, env: dict):
     return v
 
 
-_HEAD = re.compile(r"window\.__NUXT__\s*=\s*\(function\(([^)]*)\)\s*\{\s*return\b")
+_HEAD = re.compile(r"window\.__NUXT__\s*=\s*\(function\(([^)]*)\)\s*\{")
+_RETURN = re.compile(r"return\b")
+_PATH = re.compile(r"\.([A-Za-z_$][\w$]*)|\[\s*(" + _STR.pattern + r"|\d+)\s*\]", re.S)
+
+
+def _assignments(p: "_Parser") -> list[tuple[str, list, object]]:
+    """有共用物件時，Nuxt 會在 return 前先寫 a.x=b;a["y"]=c; 這類設定。"""
+    out = []
+    while not p.match(_RETURN):
+        name = p.match(_IDENT) or p.fail("預期 return 或設定式")
+        path = []
+        while True:
+            m = _PATH.match(p.s, p.i)
+            if not m:
+                break
+            p.i = m.end()
+            if m[1]:
+                path.append(m[1])
+            else:
+                k = m[2]
+                path.append(_unescape(k[1:-1]) if k[0] in "\"'" else int(k))
+        if not path:
+            p.fail("設定式缺少屬性")
+        p.eat("=")
+        out.append((name, path, p.value()))
+        if p.peek() in (";", ","):
+            p.i += 1
+    return out
 
 
 def parse_nuxt(html: str) -> dict:
@@ -159,6 +186,7 @@ def parse_nuxt(html: str) -> dict:
         raise NuxtParseError("頁面中找不到 window.__NUXT__（591 可能改版或擋下了請求）")
     params = [p.strip() for p in m[1].split(",") if p.strip()]
     p = _Parser(html, m.end())
+    sets = _assignments(p)
     body = p.value()
     if p.peek() == ";":
         p.i += 1
@@ -168,6 +196,16 @@ def parse_nuxt(html: str) -> dict:
     if len(args) != len(params):
         raise NuxtParseError(f"__NUXT__ 參數數量不符：{len(params)} != {len(args)}")
     env = dict(zip(params, args))
+    for name, path, v in sets:
+        if name not in env:
+            raise NuxtParseError(f"未定義的變數 {name}")
+        target = env[name]
+        try:
+            for k in path[:-1]:
+                target = target[k]
+            target[path[-1]] = _resolve(v, env)
+        except (KeyError, IndexError, TypeError):
+            raise NuxtParseError(f"無法套用設定 {name}.{'.'.join(map(str, path))}") from None
     return _resolve(body, env)
 
 

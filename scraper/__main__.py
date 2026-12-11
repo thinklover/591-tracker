@@ -23,7 +23,8 @@ MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
 DEFAULT_WINDOW = 70  # 分鐘；找不到上次成功執行時（首次執行、dry run）
 MAX_DETAILS = 150  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘下次補齊）
-MIN_REGION_DETAILS = 30  # 多縣市分組時，每個縣市至少分到的詳情名額
+MIN_REGION_DETAILS = 30
+DETAIL_BATCH = 20  # 詳情爬蟲每輪每個縣市抓幾筆  # 多縣市分組時，每個縣市至少分到的詳情名額
 
 
 def now() -> str:
@@ -82,9 +83,15 @@ def scrape(client, source: str, region: int, pages: int | None, window: int,
     return list(rows.values())
 
 
-def fetch_details(client, store, sources: list[str], regions: list[int], limit: int, counts: dict) -> list[str]:
-    """抓還沒有詳情的物件；暫時性錯誤下次再試，已下架或解析失敗則記錄下來不再重抓。"""
+def fetch_details(client, store, sources: list[str], regions: list[int], limit: int, counts: dict,
+                  deadline: float | None = None) -> list[str]:
+    """抓還沒有詳情的物件，再重抓之前解析失敗的；暫時性錯誤下次再試，已下架則不再重抓。
+    deadline（time.time()）到了就停，剩下的下次再抓。"""
     queues = {s: store.missing_details(s, regions, limit) for s in sources}
+    if hasattr(store, "failed_details"):
+        for s in sources:
+            if len(queues[s]) < limit:
+                queues[s] += store.failed_details(s, regions, limit - len(queues[s]))
     todo = []
     while len(todo) < limit and any(queues.values()):  # 各來源輪流，避免一邊佔滿名額
         for s in sources:
@@ -92,7 +99,12 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
                 todo.append((s, *queues[s].pop(0)))
     stat = {"ok": 0, "gone": 0, "error": 0, "retry": 0}
     problems: list[str] = []
+    done = 0
     for i, (source, listing_id, url) in enumerate(todo):
+        if deadline and time.time() >= deadline:
+            print(f"[詳情] 時間到，還剩 {len(todo) - i} 筆下次再抓", flush=True)
+            break
+        done += 1
         if i:
             time.sleep(PAGE_DELAY)
         row = {"source": source, "listing_id": listing_id, "fetched_at": now(),
@@ -122,13 +134,13 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
     for k, v in stat.items():
         total[k] += v
     where = "、".join(REGIONS.get(r, str(r)) for r in regions)
-    print(f"[{where} 詳情] 抓 {len(todo)} 筆：成功 {stat['ok']}、已下架 {stat['gone']}、無法解析 {stat['error']}、稍後重試 {stat['retry']}",
+    print(f"[{where} 詳情] 抓 {done} 筆：成功 {stat['ok']}、已下架 {stat['gone']}、無法解析 {stat['error']}、稍後重試 {stat['retry']}",
           flush=True)
     for p in problems:
         print(f"::warning::詳情頁 {p}", file=sys.stderr)
     # 全部失敗多半是 591 改版或被擋，標成錯誤讓 Actions 通知
-    if todo and stat["ok"] == 0 and stat["gone"] + stat["error"] + stat["retry"] >= 5:
-        return [f"詳情頁全部失敗（{len(todo)} 筆），591 可能改版或擋下了請求"]
+    if done and stat["ok"] == 0 and stat["gone"] + stat["error"] + stat["retry"] >= 5:
+        return [f"詳情頁全部失敗（{done} 筆），591 可能改版或擋下了請求"]
     return []
 
 
@@ -137,6 +149,33 @@ def region_detail_limit(total: int, n_regions: int) -> int:
     if total <= 0:
         return 0
     return max(-(-total // n_regions), min(total, MIN_REGION_DETAILS))
+
+
+def details_only(client, store, sources: list[str], regions: list[int], minutes: float) -> int:
+    """詳情爬蟲：各縣市輪流，把沒有詳情的物件抓完；時間到就停，下次接著抓。不記錄在 scrape_runs。"""
+    if store is None:
+        print("::error::只抓詳情需要 Supabase 憑證", file=sys.stderr)
+        return 2
+    deadline = time.time() + minutes * 60
+    counts: dict = {}
+    errors: list[str] = []
+    rounds = 0
+    while time.time() < deadline:
+        before = sum(counts.get("details", {}).values())
+        for region in regions:  # 每輪每個縣市抓一批，避免一個縣市佔滿時間
+            if time.time() >= deadline:
+                break
+            errors.extend(fetch_details(client, store, sources, [region], DETAIL_BATCH, counts, deadline))
+        rounds += 1
+        if sum(counts.get("details", {}).values()) == before:  # 全部抓完了
+            break
+    total = counts.get("details", {})
+    print(f"[詳情爬蟲] {rounds} 輪，成功 {total.get('ok', 0)}、已下架 {total.get('gone', 0)}、"
+          f"無法解析 {total.get('error', 0)}、稍後重試 {total.get('retry', 0)}；"
+          f"[抓取] 成功 {client.stats['ok']} 次、失敗 {client.stats['failed']} 次", flush=True)
+    for e in errors:
+        print(f"::error::{e}", file=sys.stderr)
+    return 1 if errors else 0
 
 
 def show_sample(rows: list[dict], n: int = 3) -> None:
@@ -156,6 +195,9 @@ def main() -> int:
     ap.add_argument("--region", type=int, action="append", help="只跑指定縣市代碼（可重複），優先於 --group")
     ap.add_argument("--details", type=int, default=int(os.environ.get("DETAILS") or MAX_DETAILS),
                     help=f"最多抓幾筆詳情頁，多縣市時平均分給各縣市，0 表示不抓（預設 {MAX_DETAILS}）")
+    ap.add_argument("--details-only", type=float, metavar="分鐘",
+                    default=float(os.environ.get("DETAILS_ONLY_MINUTES") or 0) or None,
+                    help="只抓詳情：把這個分組還沒有詳情（和之前解析失敗）的物件抓完，最多跑這麼多分鐘")
     args = ap.parse_args()
 
     try:
@@ -174,6 +216,8 @@ def main() -> int:
         print(f"::error::{e}", file=sys.stderr)
         return 2
     print(f"分組：{group}（{'、'.join(REGIONS[r] for r in regions)}）", flush=True)
+    if args.details_only:
+        return details_only(client, store, args.source or list(SOURCES), regions, args.details_only)
 
     run_id = None
     if store:

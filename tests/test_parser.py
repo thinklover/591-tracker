@@ -59,3 +59,12 @@ if __name__ == "__main__":
         self.assertEqual(_cover({"photoList": ["https://a/2.jpg"]}), "https://a/2.jpg")
         self.assertEqual(_cover({"photoList": [{"src": "https://a/3.jpg"}]}), "https://a/3.jpg")
         self.assertIsNone(_cover({"photoList": [None, {"x": 1}]}))
+
+
+def test_nuxt_assignments_before_return():
+    """有影片的物件，Nuxt 會在 return 前先設定共用物件的屬性。"""
+    from scraper.nuxt import parse_nuxt
+    html = ('<script>window.__NUXT__=(function(a,b,c,Q){Q.ai_video_use=b;Q["x\\"y"]=c;Q.n.k=a;Q.list[0]=a;'
+            'return {data:{v:Q,s:"ok"}}}(1,"z",[2],{n:{},list:[0]}));</script>')
+    assert parse_nuxt(html) == {"data": {"v": {"n": {"k": 1}, "list": [1], "ai_video_use": "z", 'x"y': [2]},
+                                         "s": "ok"}}

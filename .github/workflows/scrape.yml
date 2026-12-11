@@ -2,6 +2,9 @@ name: scrape
 run-name: scrape ${{ inputs.group }}
 
 # 由 Claude Code 的定時任務每小時 :05、:35 以 workflow_dispatch 觸發各分組（GitHub 內建排程一直沒觸發，已不使用）
+# 兩個工作，在不同機器上跑：
+#   listings：抓列表（新物件、價格變動）
+#   details ：列表抓完後，把這個分組還沒有詳情的物件抓完，也重抓之前解析失敗的；時間到就停，下次接著抓
 
 on:
   workflow_dispatch:
@@ -15,10 +18,10 @@ on:
         description: 每個來源要抓的頁數（auto＝抓到上次執行之前的物件就停）
         required: false
         default: "auto"
-      details:
-        description: 最多抓幾筆詳情頁，多縣市時平均分給各縣市、每縣市至少 30 筆（平常 150；要一次補齊可填 500，約需 25 分鐘）
+      detail_minutes:
+        description: 詳情爬蟲最多跑幾分鐘（0＝不抓詳情）
         required: false
-        default: "150"
+        default: "20"
 
 permissions:
   contents: read
@@ -28,10 +31,18 @@ concurrency:
   group: scrape-${{ inputs.group }}
   cancel-in-progress: false
 
+env:
+  SCRAPE_GROUP: ${{ inputs.group }}
+  SCRAPE_TRIGGER: ${{ github.event_name }}
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+  SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+
 jobs:
-  scrape:
+  listings:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,10 +53,21 @@ jobs:
       - run: python -m scraper
         env:
           PAGES: ${{ inputs.pages || 'auto' }}
-          DETAILS: ${{ inputs.details || '150' }}
-          SCRAPE_GROUP: ${{ inputs.group }}
-          SCRAPE_TRIGGER: ${{ github.event_name }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          DETAILS: "0"
+
+  details:
+    needs: listings
+    # 列表失敗也照樣補詳情；手動取消則不跑
+    if: (success() || failure()) && inputs.detail_minutes != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python -m scraper
+        env:
+          DETAILS_ONLY_MINUTES: ${{ inputs.detail_minutes || '20' }}
