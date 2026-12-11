@@ -14,8 +14,7 @@ class RegionsTest(unittest.TestCase):
 
     def test_workflow_matches_groups(self):
         wf = (ROOT / ".github/workflows/scrape.yml").read_text(encoding="utf-8")
-        crons = re.findall(r'- cron: "([^"]+)"', wf)
-        self.assertEqual(crons, [g["cron"] for g in GROUPS.values()])
+        self.assertNotIn("schedule:", wf)  # 改由外部定時任務觸發
         options = re.search(r"options: \[(.*?)\]", wf)[1].split(", ")
         self.assertEqual(options, [*GROUPS, "all"])
 
@@ -27,7 +26,7 @@ class RegionsTest(unittest.TestCase):
             self.assertIn(f'{rid}: "{name}"', js)
 
     def test_resolve(self):
-        self.assertEqual(resolve(None, "15,45 * * * *", None), ("taichung", [8]))
+        self.assertEqual(resolve("taichung", None, None), ("taichung", [8]))
         self.assertEqual(resolve("north", None, None)[1], [2, 4, 5, 7, 21])
         self.assertEqual(resolve(None, None, None), ("taipei", [1]))
         self.assertEqual(resolve("taipei", None, [24, 25]), ("custom", [24, 25]))
