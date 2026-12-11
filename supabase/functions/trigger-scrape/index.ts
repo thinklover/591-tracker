@@ -3,7 +3,8 @@
 const ALLOWED_ORIGIN = "https://thinklover.github.io";
 const REPO = Deno.env.get("GITHUB_REPO") ?? "thinklover/591-tracker";
 const WORKFLOW = "scrape.yml";
-const COOLDOWN_MS = 10 * 60 * 1000;
+const COOLDOWN_MIN = 3; // 排程每 10 分鐘就會跑一次，冷卻不必太長
+const COOLDOWN_MS = COOLDOWN_MIN * 60 * 1000;
 
 const cors = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
@@ -51,7 +52,7 @@ Deno.serve(async (req) => {
     if (!gh.ok) throw new Error(`GitHub runs ${gh.status}`);
 
     if (recent.length > 0 || (await gh.json()).total_count > 0) {
-      return reply(429, "最近 10 分鐘內已經更新過，請稍後再試");
+      return reply(429, `最近 ${COOLDOWN_MIN} 分鐘內已經更新過，請稍後再試`);
     }
 
     const res = await github("dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });

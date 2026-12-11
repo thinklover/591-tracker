@@ -60,6 +60,18 @@ def to_row(source: str, item: dict) -> dict:
     }
 
 
+_AGE_UNITS = {"分鐘": 1, "小時": 60, "天": 1440}
+
+
+def age_minutes(text: str | None) -> int | None:
+    """把 591 的「5分鐘內更新」「3小時內更新」轉成分鐘；看不懂的格式回傳 None。"""
+    text = str(text or "")
+    if "剛剛" in text:
+        return 0
+    m = re.search(r"(\d+)\s*(分鐘|小時|天)", text)
+    return int(m[1]) * _AGE_UNITS[m[2]] if m else None
+
+
 def parse_page(source: str, html: str) -> list[dict]:
     items = find_list_data(parse_nuxt(html))["items"]
     if not items:
