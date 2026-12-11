@@ -20,8 +20,52 @@
   }
 
   const base = SUPABASE_URL.replace(/\/+$/, "");
-  const headers = { apikey: SUPABASE_ANON_KEY };
-  if (SUPABASE_ANON_KEY.startsWith("eyJ")) headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+
+  // ---------- 登入（帳號密碼存在資料庫的 app_users，見 supabase/schema.sql） ----------
+  const AUTH_KEY = "591-session";
+  let session = null;
+  try { session = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch { /* 壞掉的資料當作未登入 */ }
+  if (session && (!session.token || new Date(session.expires_at) < new Date())) session = null;
+
+  class AuthError extends Error {}
+
+  const baseHeaders = () => {
+    const h = { apikey: SUPABASE_ANON_KEY };
+    if (SUPABASE_ANON_KEY.startsWith("eyJ")) h.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+    if (session) h["x-session"] = session.token;
+    return h;
+  };
+
+  async function rpc(name, body = {}) {
+    const res = await fetch(`${base}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: { ...baseHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`Supabase 回應 ${res.status}`);
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  async function signIn(username, password) {
+    const d = await rpc("login", { p_username: username, p_password: password });
+    if (!d || !d.token) throw new AuthError("帳號或密碼錯誤");
+    session = d;
+    localStorage.setItem(AUTH_KEY, JSON.stringify(d));
+  }
+
+  function signOut() {
+    const done = () => { session = null; localStorage.removeItem(AUTH_KEY); location.reload(); };
+    if (session) rpc("logout").catch(() => {}).finally(done);
+    else done();
+  }
+
+  // 登入失效（過期、改密碼、被登出）時資料表會回傳空的，所以另外確認
+  async function checkSession() {
+    try {
+      if ((await rpc("session_ok")) === false) signOut();
+    } catch { /* 連線問題不登出 */ }
+  }
 
   const form = $("filters");
   let source = "rent", offset = 0, seq = 0, seededAt = Infinity, timer;
@@ -43,13 +87,16 @@
   };
 
   async function api(path, params, extra = {}) {
-    const res = await fetch(`${base}/rest/v1/${path}?${params}`, { headers: { ...headers, ...extra } });
+    if (!session) throw new AuthError("請先登入");
+    const res = await fetch(`${base}/rest/v1/${path}?${params}`, { headers: { ...baseHeaders(), ...extra } });
     if (!res.ok) throw new Error(`Supabase 回應 ${res.status}`);
     return { data: await res.json(), total: Number((res.headers.get("content-range") || "").split("/")[1]) };
   }
 
   const FIELDS = "listing_id,title,url,price,price_unit,kind,area_ping,floor,address,district,updated_text,first_seen_at," +
-    "cover:raw->>cover,layout:raw->>layoutStr,near:raw->surrounding,fitment:raw->>fitment_name";
+    "cover:raw->>cover,layout:raw->>layoutStr,near:raw->surrounding,fitment:raw->>fitment_name," +
+    "contact:listing_contacts(name,role,company,mobile,phone,line)," +
+    "info:listing_details(status,posted_at,deposit:detail->>deposit,publish_text:detail->>publish_text)";
 
   function query(limit, from) {
     const f = Object.fromEntries(new FormData(form));
@@ -93,6 +140,8 @@
     pin: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
     train: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M8 20l-2 2M16 20l2 2M9 13h.01M15 13h.01"/></svg>',
     home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+    user: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+    phone: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
   };
   const withIcon = (cls, icon, text) => {
     const p = el("p", cls);
@@ -101,10 +150,36 @@
     return p;
   };
 
+  // ---------- 刊登者 ----------
+  const tel = (n) => {
+    const a = el("a", "tel", n);
+    a.href = `tel:${n.replace(/[^\d+]/g, "")}`;
+    return a;
+  };
+  const who = (c) => (c ? [c.name, c.role].filter(Boolean).join("・") : "");
+  const phones = (c) => (c ? [c.mobile, c.phone].filter(Boolean) : []);
+  function contactLine(r, cls = "contact") {
+    const c = r.contact;
+    if (!c || (!who(c) && !phones(c).length)) return null;
+    const p = el("p", cls);
+    p.innerHTML = ICON.user;
+    if (who(c)) p.append(el("span", "who", who(c)));
+    phones(c).forEach((n) => p.append(tel(n)));
+    return p;
+  }
+  const opener = (r, cls, content) => {
+    const b = el("button", cls);
+    b.type = "button";
+    if (typeof content === "string") b.textContent = content;
+    else if (content) b.append(content);
+    b.addEventListener("click", () => openDetail(r));
+    return b;
+  };
+
   // ---------- 卡片 ----------
   function card(r) {
     const c = el("article", "card");
-    const thumb = link(r.url, null, "thumb");
+    const thumb = opener(r, "thumb");
     thumb.tabIndex = -1;
     thumb.setAttribute("aria-hidden", "true");
     const ph = el("span", "ph");
@@ -127,12 +202,14 @@
     const price = el("div", "price", money(r));
     if (unit(r)) price.append(el("small", "", ` ${unit(r)}`));
     const h = el("h3");
-    h.append(link(r.url, r.title));
+    h.append(opener(r, "linkish", r.title));
     const specs = el("p", "specs");
     [r.layout, ping(r), r.floor, r.fitment].filter(Boolean).forEach((s) => specs.append(el("span", "", s)));
     body.append(price, h, specs);
     if (r.address) body.append(withIcon("meta", "pin", r.address));
     if (nearText(r)) body.append(withIcon("meta", "train", nearText(r)));
+    const cl = contactLine(r);
+    if (cl) body.append(cl);
 
     const foot = el("div", "card-foot");
     const seen = el("span", "", `首次看到 ${ago(r.first_seen_at)}`);
@@ -148,7 +225,7 @@
     const tr = el("tr");
     const title = el("td", "title");
     if (isNew(r)) title.append(el("span", "badge new inline", "24h 新上架"));
-    title.append(link(r.url, r.title));
+    title.append(opener(r, "linkish", r.title));
     if (r.layout || r.fitment) title.append(el("div", "sub", [r.layout, r.fitment].filter(Boolean).join("・")));
     const price = el("td", "num price r", money(r));
     if (unit(r)) price.append(el("small", "", ` ${unit(r)}`));
@@ -156,7 +233,10 @@
     time.title = `首次看到：${fullTime(r.first_seen_at)}｜591：${r.updated_text || "—"}`;
     const addr = el("td", "addr", r.address);
     if (nearText(r)) addr.append(el("div", "sub", nearText(r)));
-    tr.append(title, price, el("td", "", r.kind), el("td", "num r", ping(r)), el("td", "num", r.floor), addr, time);
+    const ct = el("td", "who-cell");
+    if (who(r.contact)) ct.append(el("div", "", who(r.contact)));
+    phones(r.contact).forEach((n) => { const d = el("div"); d.append(tel(n)); ct.append(d); });
+    tr.append(title, price, el("td", "", r.kind), el("td", "num r", ping(r)), el("td", "num", r.floor), addr, ct, time);
     return tr;
   }
 
@@ -261,6 +341,130 @@
     } catch { /* 沒有基準時不標示新上架 */ }
   }
 
+  // ---------- 詳情 ----------
+  const DETAIL_FIELDS = "listing_id,title,url,price,price_unit,kind,area_ping,floor,address,updated_text,first_seen_at," +
+    "listing_details(fetched_at,posted_at,status,detail),listing_contacts(name,role,company,mobile,phone,line)";
+  let detailSeq = 0;
+
+  function section(title, ...children) {
+    const sec = el("section", "d-sec");
+    sec.append(el("h4", "", title), ...children.filter(Boolean));
+    return sec;
+  }
+  function pairs(list) {
+    if (!list || !list.length) return null;
+    const dl = el("dl", "d-pairs");
+    list.forEach(({ label, value }) => {
+      const item = el("div");
+      item.append(el("dt", "", label), el("dd", "", value));
+      dl.append(item);
+    });
+    return dl;
+  }
+  function chips(list) {
+    if (!list || !list.length) return null;
+    const p = el("p", "chips");
+    list.forEach((t) => p.append(el("span", "chip", t)));
+    return p;
+  }
+
+  function renderDetail(r, d, c) {
+    const box = $("detail-body");
+    const head = el("div", "d-head");
+    const price = el("div", "price", money(r));
+    if (unit(r)) price.append(el("small", "", ` ${unit(r)}`));
+    head.append(price, el("h3", "", r.title));
+    const specs = el("p", "specs");
+    [r.kind, ping(r), r.floor].filter(Boolean).forEach((x) => specs.append(el("span", "", x)));
+    head.append(specs);
+    if (r.address) head.append(withIcon("meta", "pin", r.address));
+    const nodes = [head];
+
+    // 刊登者
+    const cbox = el("div", "d-contact");
+    if (c && (who(c) || c.company || phones(c).length || c.line)) {
+      const name = el("p", "d-name");
+      name.innerHTML = ICON.user;
+      name.append(el("strong", "", c.name || "（未提供姓名）"));
+      if (c.role) name.append(el("span", "badge kind inline", c.role));
+      cbox.append(name);
+      if (c.company) cbox.append(el("p", "muted", c.company));
+      const acts = el("p", "d-acts");
+      phones(c).forEach((n) => {
+        const a = tel(n);
+        a.className = "btn call";
+        a.insertAdjacentHTML("afterbegin", ICON.phone);
+        acts.append(a);
+      });
+      if (c.line) acts.append(/^https:\/\//.test(c.line) ? link(c.line, "LINE", "btn ghost") : el("span", "chip", `LINE：${c.line}`));
+      if (acts.children.length) cbox.append(acts);
+      if (d && d.service_fee != null) cbox.append(el("p", "muted small", d.service_fee ? "需付仲介服務費" : "免仲介服務費"));
+    } else {
+      cbox.append(el("p", "muted", d ? "591 未提供刊登者資料" : "詳情尚未抓取，排程會在接下來幾次更新時補上。"));
+    }
+    nodes.push(cbox);
+
+    if (d) {
+      if (d.photos && d.photos.length) {
+        const strip = el("div", "d-photos");
+        d.photos.forEach((u) => {
+          if (!/^https:\/\//.test(u)) return;
+          const a = link(u, null, "");
+          const img = new Image();
+          img.loading = "lazy";
+          img.alt = "";
+          img.referrerPolicy = "no-referrer";
+          img.src = u;
+          a.append(img);
+          strip.append(a);
+        });
+        nodes.push(strip);
+      }
+      const facts = [];
+      if (d.deposit) facts.push({ label: "押金", value: d.deposit });
+      if (d.publish_text) facts.push({ label: "591 刊登", value: d.publish_text });
+      if (r.posted_at) facts.push({ label: "刊登時間", value: fullTime(r.posted_at) });
+      if (d.community) facts.push({ label: "社區", value: d.community });
+      nodes.push(section("基本資料", pairs([...facts, ...(d.attributes || [])])));
+      if (d.costs && d.costs.length) nodes.push(section("費用", pairs(d.costs)));
+      if (d.facilities && d.facilities.length) nodes.push(section("提供設備", chips(d.facilities)));
+      if (d.rules && d.rules.length) nodes.push(section("租住說明", pairs(d.rules)));
+      if (d.tags && d.tags.length) nodes.push(section("特色", chips(d.tags)));
+      if (d.description) nodes.push(section("屋況介紹", el("p", "d-desc", d.description)));
+      if (d.nearby && d.nearby.length) {
+        const ul = el("ul", "d-near");
+        d.nearby.forEach((n) => ul.append(el("li", "", [n.type, n.name, n.distance].filter(Boolean).join("・"))));
+        nodes.push(section("周邊", ul));
+      }
+    }
+    const links = el("p", "d-links");
+    links.append(link(r.url, "在 591 開啟 ↗", "btn"));
+    if (d && d.lat && d.lng) links.append(link(`https://www.google.com/maps?q=${d.lat},${d.lng}`, "Google 地圖 ↗", "btn ghost"));
+    nodes.push(links);
+    box.replaceChildren(...nodes);
+  }
+
+  async function openDetail(r) {
+    const my = ++detailSeq;
+    const dlg = $("detail");
+    $("detail-body").replaceChildren(el("p", "muted", "讀取中…"));
+    if (!dlg.open) dlg.showModal();
+    try {
+      const p = new URLSearchParams({ select: DETAIL_FIELDS, source: `eq.${source}`, listing_id: `eq.${r.listing_id}` });
+      const { data } = await api("listings", p);
+      if (my !== detailSeq) return;
+      const x = data[0] || r;
+      const info = x.listing_details;
+      const d = info && info.detail ? info.detail : null;
+      x.posted_at = info && info.posted_at;
+      renderDetail(x, d, x.listing_contacts || r.contact);
+    } catch (e) {
+      if (my === detailSeq) $("detail-body").replaceChildren(el("p", "notice", `讀取詳情失敗：${e.message}`));
+    }
+  }
+  $("detail-close").addEventListener("click", () => $("detail").close());
+  $("detail").addEventListener("click", (e) => { if (e.target === $("detail")) $("detail").close(); });
+
   // ---------- 匯出 Excel ----------
   $("export").addEventListener("click", async () => {
     const btn = $("export"), label = btn.querySelector("span");
@@ -281,11 +485,16 @@
         { header: "單位", width: 8 }, { header: "類型", width: 11 }, { header: "格局", width: 10 },
         { header: "坪數", width: 8 }, { header: "樓層", width: 10 }, { header: "行政區", width: 8 },
         { header: "地址", width: 28 }, { header: "附近", width: 20 }, { header: "裝潢", width: 10 },
+        { header: "刊登者", width: 12 }, { header: "身份", width: 8 }, { header: "公司", width: 22 },
+        { header: "手機", width: 14 }, { header: "電話", width: 14 }, { header: "LINE", width: 30 },
+        { header: "押金", width: 14 }, { header: "591 刊登時間", width: 18 },
         { header: "591 更新", width: 14 }, { header: "首次看到", width: 18 }, { header: "連結", width: 34 },
       ];
       const rows = all.map((r) => [
         r.listing_id, r.title, r.price == null ? "面議" : Number(r.price), r.price_unit, r.kind, r.layout,
         r.area_ping == null ? null : Number(r.area_ping), r.floor, r.district, r.address, nearText(r), r.fitment,
+        ...(c => [c.name, c.role, c.company, c.mobile, c.phone, c.line])(r.contact || {}),
+        r.info && r.info.deposit, r.info && r.info.posted_at ? fullTime(r.info.posted_at) : null,
         r.updated_text, fullTime(r.first_seen_at), r.url,
       ]);
       const blob = window.XLSX_LITE.build(SOURCES[s].name, columns, rows);
@@ -331,10 +540,43 @@
   $("more").addEventListener("click", () => load(false));
 
   form.district.append(...DISTRICTS.map((d) => new Option(d, d)));
-  $("app").hidden = false;
-  setView(view);
-  loadRun();
-  setInterval(loadRun, 60000);
-  setInterval(showNext, 15000);
-  loadSeed().then(() => select("rent"));
+
+  function start() {
+    $("login").hidden = true;
+    $("app").hidden = false;
+    $("account").hidden = false;
+    $("account-email").textContent = session.username;
+    setView(view);
+    checkSession();
+    loadRun();
+    setInterval(loadRun, 60000);
+    setInterval(checkSession, 5 * 60000);
+    setInterval(showNext, 15000);
+    loadSeed().then(() => select("rent"));
+  }
+
+  $("logout").addEventListener("click", signOut);
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector("button");
+    btn.disabled = true;
+    $("login-error").hidden = true;
+    try {
+      await signIn(f.username.value.trim(), f.password.value);
+      f.password.value = "";
+      start();
+    } catch (err) {
+      $("login-error").textContent = err instanceof AuthError ? err.message : `無法連線：${err.message}`;
+      $("login-error").hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  if (session) start();
+  else {
+    $("login").hidden = false;
+    $("run-text").textContent = "請先登入";
+    $("login-form").username.focus();
+  }
 })();
