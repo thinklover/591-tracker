@@ -140,26 +140,31 @@
   $("refresh").addEventListener("click", async () => {
     const btn = $("refresh");
     const before = lastRun && lastRun.id;
+    const say = (msg) => { $("refresh-msg").textContent = msg; };
     btn.disabled = true;
-    notice("正在觸發更新…");
+    btn.textContent = "觸發中…";
+    say("正在觸發更新…");
     try {
       const res = await fetch(`${base}/functions/v1/trigger-scrape`, { method: "POST", headers });
       const body = await res.json().catch(() => ({}));
-      notice(body.message && body.ok !== undefined ? body.message : `更新失敗（${res.status}），Edge Function 可能尚未部署`);
+      say(body.message && body.ok !== undefined ? body.message : `更新失敗（${res.status}），Edge Function 可能尚未部署`);
       if (!res.ok) return;
+      btn.textContent = "更新中…";
       for (let i = 0; i < 24; i++) {
         await new Promise((r) => setTimeout(r, 15000));
         await loadRun();
         if (lastRun && lastRun.id !== before && lastRun.status !== "running") {
           await loadSeed();
           await load();
+          say("");
           break;
         }
       }
     } catch {
-      notice("無法連線到更新服務，Edge Function 可能尚未部署");
+      say("無法連線到更新服務，Edge Function 可能尚未部署");
     } finally {
       btn.disabled = false;
+      btn.textContent = "立即更新";
     }
   });
 
