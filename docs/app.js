@@ -6,12 +6,34 @@
   const EXPORT_MAX = 10000;
   const EXPORT_BATCH = 200; // 含完整詳情，每批不要太大
   const DAY = 24 * 60 * 60 * 1000;
-  const SCHEDULE_MIN = 10; // 與 .github/workflows/scrape.yml 的 cron 一致
-  const DISTRICTS = "中正區 大同區 中山區 松山區 大安區 萬華區 信義區 士林區 北投區 內湖區 南港區 文山區".split(" ");
-  // 與 scraper/listings.py 的 SOURCES 一致
-  const SOURCES = {
-    rent: { name: "租屋", url: "https://rent.591.com.tw/list?region=1&sort=posttime_desc" },
-    business: { name: "商用", url: "https://business.591.com.tw/list?type=1&region=1&kind=5&sort=posttime_desc" },
+  const SOURCES = { rent: { name: "租屋" }, business: { name: "商用" } };
+  // 與 scraper/regions.py 一致（tests/test_regions.py 會檢查）
+  const REGIONS = {
+    1: "台北市", 2: "基隆市", 3: "新北市", 4: "新竹市", 5: "新竹縣", 6: "桃園市", 7: "苗栗縣",
+    8: "台中市", 10: "彰化縣", 11: "南投縣", 12: "嘉義市", 13: "嘉義縣", 14: "雲林縣", 15: "台南市",
+    17: "高雄市", 19: "屏東縣", 21: "宜蘭縣", 22: "台東縣", 23: "花蓮縣", 24: "澎湖縣", 25: "金門縣",
+    26: "連江縣",
+  };
+  // 排程分組；cron 為 UTC，與 .github/workflows/scrape.yml 一致
+  const GROUPS = {
+    "taipei": { name: "台北市", cron: "0,30 * * * *", regions: [1] },
+    "new-taipei": { name: "新北市", cron: "5,35 * * * *", regions: [3] },
+    "taoyuan": { name: "桃園市", cron: "10,40 * * * *", regions: [6] },
+    "taichung": { name: "台中市", cron: "15,45 * * * *", regions: [8] },
+    "tainan": { name: "台南市", cron: "20,50 * * * *", regions: [15] },
+    "kaohsiung": { name: "高雄市", cron: "25,55 * * * *", regions: [17] },
+    "north": { name: "北部其他", cron: "7 * * * *", regions: [2, 4, 5, 7, 21] },
+    "south": { name: "中南東其他", cron: "37 */2 * * *", regions: [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26] },
+  };
+  const groupOf = (r) => Object.values(GROUPS).find((g) => g.regions.includes(r));
+  const cronParts = (cron) => {
+    const [min, hour] = cron.split(" ");
+    return { minutes: min.split(",").map(Number), every: hour === "*" ? 1 : Number(hour.split("/")[1]) };
+  };
+  const everyText = (cron) => {
+    const { minutes, every } = cronParts(cron);
+    if (every > 1) return `每 ${every} 小時`;
+    return minutes.length > 1 ? `每 ${60 / minutes.length} 分鐘` : "每小時";
   };
 
   if (!/^https:\/\//.test(SUPABASE_URL) || !SUPABASE_ANON_KEY || /YOUR_/.test(SUPABASE_URL + SUPABASE_ANON_KEY)) {
@@ -70,6 +92,8 @@
 
   const form = $("filters");
   let source = "rent", offset = 0, seq = 0, seededAt = Infinity, timer;
+  let region = Number(localStorage.getItem("region")) || 1;
+  if (!REGIONS[region]) region = 1;
   let view = localStorage.getItem("view") === "table" ? "table" : "cards";
 
   const el = (tag, cls, text) => {
@@ -94,7 +118,7 @@
     return { data: await res.json(), total: Number((res.headers.get("content-range") || "").split("/")[1]) };
   }
 
-  const FIELDS = "listing_id,title,url,price,price_unit,kind,area_ping,floor,address,district,updated_text,first_seen_at," +
+  const FIELDS = "listing_id,region,title,url,price,price_unit,kind,area_ping,floor,address,district,updated_text,first_seen_at," +
     "cover:raw->>cover,layout:raw->>layoutStr,near:raw->surrounding,fitment:raw->>fitment_name," +
     "contact:listing_contacts(name,role,company,mobile,phone,line)," +
     "info:listing_details(status,posted_at,deposit:detail->>deposit,publish_text:detail->>publish_text)";
@@ -103,7 +127,7 @@
 
   function query(limit, from) {
     const f = Object.fromEntries(new FormData(form));
-    const p = new URLSearchParams({ select: FIELDS, source: `eq.${source}`, limit, offset: from });
+    const p = new URLSearchParams({ select: FIELDS, source: `eq.${source}`, region: `eq.${region}`, limit, offset: from });
     if (f.district) p.append("district", `eq.${f.district}`);
     if (f.kind) p.append("kind", `eq.${f.kind}`);
     if (f.pmin) p.append("price", `gte.${f.pmin}`);
@@ -295,21 +319,26 @@
     }
   }
 
-  async function loadKinds() {
-    const s = source;
+  // 類型與行政區選單依目前的來源與縣市產生
+  async function loadOptions(view, field, select) {
+    const s = source, r = region;
     try {
-      const { data } = await api("listing_kinds", new URLSearchParams({ select: "kind", source: `eq.${s}`, order: "kind" }));
-      if (s !== source) return;
-      form.kind.replaceChildren(new Option("全部", ""), ...data.map((d) => new Option(d.kind, d.kind)));
+      const { data } = await api(view, new URLSearchParams({ select: field, source: `eq.${s}`, region: `eq.${r}`, order: field }));
+      if (s !== source || r !== region) return;
+      select.replaceChildren(new Option("全部", ""), ...data.map((d) => new Option(d[field], d[field])));
     } catch { /* 篩選選單載入失敗不影響列表 */ }
   }
 
   // ---------- 更新狀態 ----------
   let lastRun = null;
   function nextRun() {
+    const { minutes, every } = cronParts(groupOf(region).cron);
     const d = new Date();
     d.setSeconds(0, 0);
-    d.setMinutes(Math.floor(d.getMinutes() / SCHEDULE_MIN) * SCHEDULE_MIN + SCHEDULE_MIN);
+    for (let i = 0; i < 3 * 24 * 60; i++) {
+      d.setTime(d.getTime() + 60000);
+      if (minutes.includes(d.getUTCMinutes()) && d.getUTCHours() % every === 0) return d;
+    }
     return d;
   }
   function showNext() {
@@ -317,11 +346,14 @@
     const n = nextRun();
     const mins = Math.max(1, Math.ceil((n - Date.now()) / 60000));
     $("next").textContent = running ? "正在更新中…" : `下次預計 ${hhmm(n)} 更新（約 ${mins} 分鐘後）`;
-    $("next").title = "依每 10 分鐘的排程推算；GitHub 排程常會延遲幾分鐘";
+    $("next").title = `依${everyText(groupOf(region).cron)}的排程推算；GitHub 排程常會延遲幾分鐘`;
   }
   async function loadRun() {
+    const rg = region;
     try {
-      const { data } = await api("scrape_runs", "select=id,started_at,finished_at,status&order=started_at.desc&limit=1");
+      const { data } = await api("scrape_runs", new URLSearchParams({
+        select: "id,started_at,finished_at,status", regions: `cs.{${rg}}`, order: "started_at.desc", limit: 1 }));
+      if (rg !== region) return;
       const r = data[0];
       lastRun = r || null;
       const stale = r && r.status === "running" && Date.now() - new Date(r.started_at) > 20 * 60000;
@@ -337,10 +369,14 @@
     showNext();
   }
 
+  // 每個縣市第一次成功抓取的那批不算「新上架」
   async function loadSeed() {
+    const rg = region;
+    seededAt = Infinity;
     try {
-      const { data } = await api("scrape_runs", "select=finished_at&status=eq.success&order=started_at.asc&limit=1");
-      if (data[0]) seededAt = new Date(data[0].finished_at).getTime();
+      const { data } = await api("scrape_runs", new URLSearchParams({
+        select: "finished_at", status: "eq.success", regions: `cs.{${rg}}`, order: "started_at.asc", limit: 1 }));
+      if (rg === region && data[0]) seededAt = new Date(data[0].finished_at).getTime();
     } catch { /* 沒有基準時不標示新上架 */ }
   }
 
@@ -492,7 +528,7 @@
       const base = [
         { header: "物件編號", width: 11 }, { header: "標題", width: 46 }, { header: "租金", width: 11 },
         { header: "單位", width: 8 }, { header: "類型", width: 11 }, { header: "格局", width: 10 },
-        { header: "坪數", width: 8 }, { header: "樓層", width: 10 }, { header: "行政區", width: 8 },
+        { header: "坪數", width: 8 }, { header: "樓層", width: 10 }, { header: "縣市", width: 8 }, { header: "行政區", width: 8 },
         { header: "地址", width: 28 }, { header: "附近", width: 20 }, { header: "裝潢", width: 10 },
         { header: "刊登者", width: 12 }, { header: "身份", width: 8 }, { header: "公司", width: 22 },
         { header: "手機", width: 14 }, { header: "電話", width: 14 }, { header: "LINE", width: 30 },
@@ -519,7 +555,8 @@
         const status = !r.info ? "尚未抓取" : { gone: "已下架", error: "無法解析" }[r.info.status] || (r.info.detail ? "已抓取" : r.info.status);
         return [
           r.listing_id, r.title, r.price == null ? "面議" : Number(r.price), r.price_unit, r.kind, r.layout,
-          r.area_ping == null ? null : Number(r.area_ping), r.floor, r.district, r.address, nearText(r), r.fitment,
+          r.area_ping == null ? null : Number(r.area_ping), r.floor, REGIONS[r.region] || null, r.district, r.address,
+          nearText(r), r.fitment,
           ...((c) => [c.name, c.role, c.company, c.mobile, c.phone, c.line])(r.contact || {}),
           r.info && r.info.deposit, r.info && r.info.posted_at ? fullTime(r.info.posted_at) : null,
           r.updated_text, fullTime(r.first_seen_at), r.url,
@@ -534,11 +571,11 @@
           status,
         ];
       });
-      const blob = window.XLSX_LITE.build(SOURCES[s].name, columns, rows);
+      const blob = window.XLSX_LITE.build(`${REGIONS[region]}${SOURCES[s].name}`, columns, rows);
       const d = new Date(), pad = (n) => String(n).padStart(2, "0");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `591-${s}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`;
+      a.download = `591-${s}-r${region}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`;
       document.body.append(a);
       a.click();
       a.remove();
@@ -553,17 +590,42 @@
   });
 
   // ---------- 切換 ----------
-  function select(s) {
+  function select(s, reload = true) {
     source = s;
     document.querySelectorAll("[role=tab]").forEach((t) => {
       const on = t.dataset.source === s;
       t.setAttribute("aria-selected", on);
       if (on) $("list").setAttribute("aria-labelledby", t.id);
     });
-    form.kind.replaceChildren(new Option("全部", ""));
-    loadKinds();
+    if (!reload) return;
+    refreshOptions();
     load();
   }
+
+  function refreshOptions() {
+    form.kind.replaceChildren(new Option("全部", ""));
+    form.district.replaceChildren(new Option("全部", ""));
+    loadOptions("listing_kinds", "kind", form.kind);
+    loadOptions("listing_districts", "district", form.district);
+  }
+
+  function selectRegion(r) {
+    region = r;
+    localStorage.setItem("region", r);
+    $("region").value = String(r);
+    $("sub").textContent = `${REGIONS[r]}・${everyText(groupOf(r).cron)}自動更新`;
+    refreshOptions();
+    loadRun();
+    loadSeed().then(() => { if (r === region) load(); });
+  }
+
+  // 縣市選單：6 個直轄市各自一組，其餘依分組
+  for (const g of Object.values(GROUPS)) {
+    const parent = g.regions.length > 1 ? $("region").appendChild(document.createElement("optgroup")) : $("region");
+    if (g.regions.length > 1) parent.label = g.name;
+    g.regions.forEach((r) => parent.append(new Option(REGIONS[r], r)));
+  }
+  $("region").addEventListener("change", (e) => selectRegion(Number(e.target.value)));
 
   document.querySelectorAll("[role=tab]").forEach((t) => t.addEventListener("click", () => select(t.dataset.source)));
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
@@ -572,8 +634,6 @@
   form.addEventListener("reset", () => setTimeout(load));
   $("empty-reset").addEventListener("click", () => form.reset());
   $("more").addEventListener("click", () => load(false));
-
-  form.district.append(...DISTRICTS.map((d) => new Option(d, d)));
 
   function start() {
     $("login").hidden = true;
@@ -586,7 +646,8 @@
     setInterval(loadRun, 60000);
     setInterval(checkSession, 5 * 60000);
     setInterval(showNext, 15000);
-    loadSeed().then(() => select("rent"));
+    select("rent", false);
+    selectRegion(region);
   }
 
   $("logout").addEventListener("click", signOut);

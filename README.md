@@ -1,9 +1,9 @@
 # 591-tracker
 
-每 10 分鐘自動抓取 591 台北市「租屋」與「商用店面」的最新物件，存進 Supabase，並以靜態網站瀏覽。執行時完全不使用 AI。
+自動抓取 591 全台各縣市「租屋」與「商用店面」的最新物件，存進 Supabase，並以靜態網站瀏覽。執行時完全不使用 AI。
 
 - 網站：<https://thinklover.github.io/591-tracker/>
-- 爬蟲：`scraper/`（Python，GitHub Actions 每 10 分鐘執行）
+- 爬蟲：`scraper/`（Python，GitHub Actions 依縣市分組定時執行）
 - 資料庫：`supabase/schema.sql`
 - 網站：`docs/`（GitHub Pages，免 build）
 
@@ -65,6 +65,26 @@ python -m unittest discover tests
 在 GitHub Actions 上直接用 [Scrapling](https://github.com/D4Vinci/Scrapling)（模擬 Chrome 的 HTTP 請求）抓 591，不需要另外架伺服器。
 每次執行的 log 最後會印出「[抓取] 成功 N 次、失敗 N 次」，也會記錄在 `scrape_runs.counts.fetch`。
 頁數也可用環境變數 `PAGES` 設定，預設 `auto`：一頁一頁往下抓，直到該頁最後一筆的「N 分鐘內更新」早於上次成功執行（再多抓 10 分鐘緩衝），最多 15 頁。dry run 時往回抓 70 分鐘。
+
+## 縣市與排程分組
+縣市代碼與分組定義在 `scraper/regions.py`，排程在 `.github/workflows/scrape.yml`，網站在 `docs/app.js`，三者必須一致（`tests/test_regions.py` 會檢查）。時間為台灣時間：
+
+| 分組 | 縣市 | 頻率 |
+| --- | --- | --- |
+| taipei | 台北市 | 每 30 分鐘（:00、:30） |
+| new-taipei | 新北市 | 每 30 分鐘（:05、:35） |
+| taoyuan | 桃園市 | 每 30 分鐘（:10、:40） |
+| taichung | 台中市 | 每 30 分鐘（:15、:45） |
+| tainan | 台南市 | 每 30 分鐘（:20、:50） |
+| kaohsiung | 高雄市 | 每 30 分鐘（:25、:55） |
+| north | 基隆市、新竹市、新竹縣、苗栗縣、宜蘭縣 | 每小時（:07） |
+| south | 彰化縣、南投縣、嘉義縣、嘉義市、雲林縣、屏東縣、花蓮縣、台東縣、澎湖縣、金門縣、連江縣 | 每 2 小時（偶數小時 :37） |
+
+每個分組是獨立的執行，同一分組不會同時跑兩次。自動頁數以「該縣市上次成功的時間」計算。
+手動執行可在 Actions → scrape 選分組（`all` 為全部依序抓），本機可用 `--group north` 或 `--region 8`。
+
+## 清除資料
+Actions → **setup-db** → Run workflow，在 reset 欄輸入 `DELETE`：會清除所有物件、詳情、聯絡資料與執行紀錄，**登入帳號保留**。輸入其他文字不會清除。
 
 ## 運作說明
 - 排序使用 591「最新」的參數 `sort=posttime_desc`。

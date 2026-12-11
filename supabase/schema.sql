@@ -22,6 +22,11 @@ create table if not exists public.listings (
 create index if not exists listings_newest_idx on public.listings (source, first_seen_at desc, listing_id desc);
 create index if not exists listings_latest_idx on public.listings (source, last_seen_at desc);
 
+-- 縣市（591 的 region 代碼，見 scraper/regions.py）；既有資料都是台北市
+alter table public.listings add column if not exists region smallint not null default 1;
+create index if not exists listings_region_latest_idx on public.listings (source, region, last_seen_at desc);
+create index if not exists listings_region_newest_idx on public.listings (source, region, first_seen_at desc, listing_id desc);
+
 create table if not exists public.scrape_runs (
   id          bigint generated always as identity primary key,
   started_at  timestamptz not null default now(),
@@ -33,6 +38,12 @@ create table if not exists public.scrape_runs (
 );
 
 create index if not exists scrape_runs_started_idx on public.scrape_runs (started_at desc);
+
+-- 每次執行涵蓋的縣市與分組；舊紀錄都是台北市
+alter table public.scrape_runs add column if not exists regions smallint[];
+alter table public.scrape_runs add column if not exists run_group text;
+update public.scrape_runs set regions = '{1}', run_group = 'taipei' where regions is null;
+create index if not exists scrape_runs_regions_idx on public.scrape_runs using gin (regions);
 
 -- 詳情頁（另存一張表：更新詳情不會觸發 listings 的 last_seen_at）
 create table if not exists public.listing_details (
@@ -81,7 +92,11 @@ create trigger listings_touch before insert or update on public.listings
 
 -- 網站「類型」篩選選單用
 create or replace view public.listing_kinds with (security_invoker = true) as
-  select distinct source, kind from public.listings where kind is not null;
+  select distinct source, kind, region from public.listings where kind is not null;
+
+-- 網站「行政區」篩選選單用（依縣市）
+create or replace view public.listing_districts with (security_invoker = true) as
+  select distinct source, region, district from public.listings where district is not null;
 
 -- ---------- 網站登入（帳號密碼存在資料庫，密碼只存 bcrypt 雜湊） ----------
 create extension if not exists pgcrypto with schema extensions;
@@ -155,9 +170,9 @@ alter table public.listing_contacts enable row level security;
 alter table public.app_users        enable row level security;
 alter table public.app_sessions     enable row level security;
 
-revoke all on public.listings, public.scrape_runs, public.listing_kinds, public.listing_details, public.listing_contacts,
+revoke all on public.listings, public.scrape_runs, public.listing_kinds, public.listing_districts, public.listing_details, public.listing_contacts,
   public.app_users, public.app_sessions from anon, authenticated;
-grant select on public.listings, public.scrape_runs, public.listing_kinds, public.listing_details, public.listing_contacts
+grant select on public.listings, public.scrape_runs, public.listing_kinds, public.listing_districts, public.listing_details, public.listing_contacts
   to anon, authenticated;
 grant select, insert, update, delete on public.listings, public.scrape_runs, public.listing_details, public.listing_contacts
   to service_role;

@@ -85,7 +85,7 @@ class FakeStore:
     def __init__(self):
         self.details, self.contacts = [], []
 
-    def missing_details(self, source, limit):
+    def missing_details(self, source, regions, limit):
         return {"rent": [(1, "https://rent.591.com.tw/1"), (2, "https://rent.591.com.tw/2"),
                          (3, "https://rent.591.com.tw/3")],
                 "business": [(9, "https://business.591.com.tw/rent/9")]}[source][:limit]
@@ -108,7 +108,7 @@ class FetchDetailsTest(unittest.TestCase):
         client.fetch_html.side_effect = fetch
         store, counts = FakeStore(), {}
         with mock.patch.object(m.time, "sleep"):
-            errors = m.fetch_details(client, store, ["rent", "business"], limit, counts)
+            errors = m.fetch_details(client, store, ["rent", "business"], [1], limit, counts)
         return store, counts["details"], errors
 
     def test_mixed(self):
@@ -129,11 +129,11 @@ class FetchDetailsTest(unittest.TestCase):
 
     def test_all_failed_is_error(self):
         store = FakeStore()
-        store.missing_details = lambda s, n: [(i, f"https://x/{i}") for i in range(1, 6)] if s == "rent" else []
+        store.missing_details = lambda s, rg, n: [(i, f"https://x/{i}") for i in range(1, 6)] if s == "rent" else []
         client = mock.Mock()
         client.fetch_html.side_effect = FetchError("blocked")
         with mock.patch.object(m.time, "sleep"):
-            errors = m.fetch_details(client, store, ["rent", "business"], 10, {})
+            errors = m.fetch_details(client, store, ["rent", "business"], [1], 10, {})
         self.assertEqual(len(errors), 1)
         self.assertEqual(store.details, [])
 

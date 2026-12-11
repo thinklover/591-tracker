@@ -9,9 +9,10 @@ from .nuxt import find_list_data, parse_nuxt
 # 網站「最新」選項對應的排序參數（兩站相同）
 SORT_LATEST = "posttime_desc"
 
+# 縣市由 region 參數決定（見 regions.py）
 SOURCES = {
-    "rent": ("https://rent.591.com.tw/list", {"region": 1}),
-    "business": ("https://business.591.com.tw/list", {"type": 1, "region": 1, "kind": 5}),
+    "rent": ("https://rent.591.com.tw/list", {}),
+    "business": ("https://business.591.com.tw/list", {"type": 1, "kind": 5}),
 }
 
 # 聯絡人資訊與大量圖片不存進公開可讀的資料庫
@@ -22,9 +23,9 @@ class EmptyPageError(RuntimeError):
     pass
 
 
-def page_url(source: str, page: int) -> str:
+def page_url(source: str, region: int, page: int) -> str:
     base, params = SOURCES[source]
-    return f"{base}?{urlencode({**params, 'sort': SORT_LATEST, 'page': page})}"
+    return f"{base}?{urlencode({**params, 'region': region, 'sort': SORT_LATEST, 'page': page})}"
 
 
 def _number(v) -> float | None:
@@ -45,7 +46,7 @@ def _cover(item: dict) -> str | None:
     return None
 
 
-def to_row(source: str, item: dict) -> dict:
+def to_row(source: str, item: dict, region: int = 1) -> dict:
     listing_id, title, url = item.get("id"), item.get("title"), item.get("url")
     if not listing_id or not title or not str(url).startswith("https://"):
         raise ValueError(f"物件缺少 id/title/url，591 可能改版：{sorted(item)[:10]}")
@@ -57,6 +58,7 @@ def to_row(source: str, item: dict) -> dict:
     return {
         "source": source,
         "listing_id": int(listing_id),
+        "region": region,
         "title": title,
         "url": url,
         "price": _number(item.get("price")),
@@ -83,8 +85,20 @@ def age_minutes(text: str | None) -> int | None:
     return int(m[1]) * _AGE_UNITS[m[2]] if m else None
 
 
-def parse_page(source: str, html: str) -> list[dict]:
-    items = find_list_data(parse_nuxt(html))["items"]
+def parse_list(source: str, html: str, region: int = 1) -> tuple[list[dict], int]:
+    """解析列表頁，回傳 (物件, 該縣市物件總數)。該縣市目前沒有任何物件時回傳 ([], 0)。"""
+    data = find_list_data(parse_nuxt(html))
+    try:
+        total = int(str(data.get("total") or 0).replace(",", ""))
+    except ValueError:
+        total = -1  # 看不懂就不用來判斷最後一頁
+    items = data["items"]
     if not items:
+        if total == 0:
+            return [], 0
         raise EmptyPageError("解析出 0 筆物件，591 可能已改版")
-    return [to_row(source, it) for it in items]
+    return [to_row(source, it, region) for it in items], total
+
+
+def parse_page(source: str, html: str, region: int = 1) -> list[dict]:
+    return parse_list(source, html, region)[0]

@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import unquote, urlsplit
 
-COLUMNS = ["source", "listing_id", "title", "url", "price", "price_unit", "kind",
+COLUMNS = ["source", "listing_id", "region", "title", "url", "price", "price_unit", "kind",
            "area_ping", "floor", "address", "district", "updated_text", "raw"]
 
 POOLER_REGIONS = [
@@ -34,9 +34,11 @@ class RestStore:
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
 
-    def last_success_started_at(self) -> str | None:
+    def last_success_started_at(self, region: int) -> str | None:
+        """最近一次「包含這個縣市」且成功的執行。"""
         req = urllib.request.Request(
-            self.base + "scrape_runs?select=started_at&status=eq.success&order=started_at.desc&limit=1",
+            self.base + f"scrape_runs?select=started_at&status=eq.success&regions=cs.%7B{int(region)}%7D"
+            "&order=started_at.desc&limit=1",
             headers=self.headers)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
@@ -55,10 +57,11 @@ class RestStore:
         self._send("POST", "listings?on_conflict=source,listing_id", rows,
                    "resolution=merge-duplicates,return=minimal")
 
-    def missing_details(self, source: str, limit: int) -> list[tuple[int, str]]:
-        """還沒有詳情的物件，最近在 591 出現的優先。"""
+    def missing_details(self, source: str, regions: list[int], limit: int) -> list[tuple[int, str]]:
+        """這些縣市中還沒有詳情的物件，最近在 591 出現的優先。"""
         req = urllib.request.Request(
             self.base + f"listings?select=listing_id,url,listing_details(listing_id)&source=eq.{source}"
+            f"&region=in.({','.join(str(int(r)) for r in regions)})"
             f"&listing_details=is.null&order=last_seen_at.desc&limit={int(limit)}",
             headers=self.headers)
         try:
@@ -115,27 +118,28 @@ class PgStore:
     def __init__(self):
         self.conn = pg_connect()
 
-    def last_success_started_at(self) -> str | None:
+    def last_success_started_at(self, region: int) -> str | None:
         row = self.conn.execute(
-            "select started_at from public.scrape_runs where status='success' "
-            "order by started_at desc limit 1").fetchone()
+            "select started_at from public.scrape_runs where status='success' and regions @> array[%s]::smallint[] "
+            "order by started_at desc limit 1", (region,)).fetchone()
         return row[0].isoformat() if row else None
 
     def start_run(self, run: dict) -> int:
         return self.conn.execute(
-            'insert into public.scrape_runs (started_at, status, "trigger") values (%s, %s, %s) returning id',
-            (run["started_at"], run["status"], run["trigger"])).fetchone()[0]
+            'insert into public.scrape_runs (started_at, status, regions, run_group, "trigger") '
+            "values (%s, %s, %s, %s, %s) returning id",
+            (run["started_at"], run["status"], run["regions"], run["run_group"], run["trigger"])).fetchone()[0]
 
     def finish_run(self, run_id: int, run: dict) -> None:
         self.conn.execute(
             "update public.scrape_runs set finished_at=%s, status=%s, counts=%s::jsonb, error=%s where id=%s",
             (run["finished_at"], run["status"], json.dumps(run["counts"]), run["error"], run_id))
 
-    def missing_details(self, source: str, limit: int) -> list[tuple[int, str]]:
+    def missing_details(self, source: str, regions: list[int], limit: int) -> list[tuple[int, str]]:
         return self.conn.execute(
             "select l.listing_id, l.url from public.listings l left join public.listing_details d "
-            "using (source, listing_id) where l.source=%s and d.listing_id is null "
-            "order by l.last_seen_at desc limit %s", (source, limit)).fetchall()
+            "using (source, listing_id) where l.source=%s and l.region = any(%s) and d.listing_id is null "
+            "order by l.last_seen_at desc limit %s", (source, regions, limit)).fetchall()
 
     def save_detail(self, row: dict) -> None:
         self.conn.execute(
