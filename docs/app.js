@@ -214,7 +214,7 @@
     const foot = el("div", "card-foot");
     const seen = el("span", "", `首次看到 ${ago(r.first_seen_at)}`);
     seen.title = fullTime(r.first_seen_at);
-    foot.append(seen, el("span", "", r.updated_text ? `591：${r.updated_text}` : ""));
+    foot.append(seen, el("span", "", r.updated_text ? r.updated_text : ""));
     body.append(foot);
     c.append(thumb, body);
     return c;
@@ -230,7 +230,7 @@
     const price = el("td", "num price r", money(r));
     if (unit(r)) price.append(el("small", "", ` ${unit(r)}`));
     const time = el("td", "num muted", ago(r.first_seen_at));
-    time.title = `首次看到：${fullTime(r.first_seen_at)}｜591：${r.updated_text || "—"}`;
+    time.title = `首次看到：${fullTime(r.first_seen_at)}｜更新：${r.updated_text || "—"}`;
     const addr = el("td", "addr", r.address);
     if (nearText(r)) addr.append(el("div", "sub", nearText(r)));
     const ct = el("td", "who-cell");
@@ -400,7 +400,7 @@
       if (acts.children.length) cbox.append(acts);
       if (d && d.service_fee != null) cbox.append(el("p", "muted small", d.service_fee ? "需付仲介服務費" : "免仲介服務費"));
     } else {
-      cbox.append(el("p", "muted", d ? "591 未提供刊登者資料" : "詳情尚未抓取，排程會在接下來幾次更新時補上。"));
+      cbox.append(el("p", "muted", d ? "未提供刊登者資料" : "詳情尚未抓取，排程會在接下來幾次更新時補上。"));
     }
     nodes.push(cbox);
 
@@ -422,7 +422,7 @@
       }
       const facts = [];
       if (d.deposit) facts.push({ label: "押金", value: d.deposit });
-      if (d.publish_text) facts.push({ label: "591 刊登", value: d.publish_text });
+      if (d.publish_text) facts.push({ label: "刊登", value: d.publish_text });
       if (r.posted_at) facts.push({ label: "刊登時間", value: fullTime(r.posted_at) });
       if (d.community) facts.push({ label: "社區", value: d.community });
       nodes.push(section("基本資料", pairs([...facts, ...(d.attributes || [])])));
@@ -438,7 +438,7 @@
       }
     }
     const links = el("p", "d-links");
-    links.append(link(r.url, "在 591 開啟 ↗", "btn"));
+    links.append(link(r.url, "原始頁面 ↗", "btn"));
     if (d && d.lat && d.lng) links.append(link(`https://www.google.com/maps?q=${d.lat},${d.lng}`, "Google 地圖 ↗", "btn ghost"));
     nodes.push(links);
     box.replaceChildren(...nodes);
@@ -487,8 +487,8 @@
         { header: "地址", width: 28 }, { header: "附近", width: 20 }, { header: "裝潢", width: 10 },
         { header: "刊登者", width: 12 }, { header: "身份", width: 8 }, { header: "公司", width: 22 },
         { header: "手機", width: 14 }, { header: "電話", width: 14 }, { header: "LINE", width: 30 },
-        { header: "押金", width: 14 }, { header: "591 刊登時間", width: 18 },
-        { header: "591 更新", width: 14 }, { header: "首次看到", width: 18 }, { header: "連結", width: 34 },
+        { header: "押金", width: 14 }, { header: "刊登時間", width: 18 },
+        { header: "更新", width: 14 }, { header: "首次看到", width: 18 }, { header: "連結", width: 34 },
       ];
       const rows = all.map((r) => [
         r.listing_id, r.title, r.price == null ? "面議" : Number(r.price), r.price_unit, r.kind, r.layout,
@@ -523,9 +523,6 @@
       t.setAttribute("aria-selected", on);
       if (on) $("list").setAttribute("aria-labelledby", t.id);
     });
-    $("source-link").href = SOURCES[s].url;
-    $("source-link").textContent = `591 ${SOURCES[s].name}・台北市・最新排序 ↗`;
-    $("source-link").title = SOURCES[s].url;
     form.kind.replaceChildren(new Option("全部", ""));
     loadKinds();
     load();

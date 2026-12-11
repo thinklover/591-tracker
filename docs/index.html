@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>591 物件追蹤</title>
-<meta name="description" content="台北市 591 租屋與商用店面的最新物件，每 10 分鐘自動更新，可篩選、切換卡片／列表並匯出 Excel。">
+<title>物件追蹤</title>
+<meta name="description" content="台北市租屋與商用店面的最新物件，每 10 分鐘自動更新，可篩選、切換卡片／列表並匯出 Excel。">
 <meta name="theme-color" content="#ea580c">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="591 物件追蹤">
-<meta property="og:title" content="591 物件追蹤｜台北市租屋・商用店面">
-<meta property="og:description" content="台北市 591 租屋與商用店面的最新物件，每 10 分鐘自動更新，可篩選、切換卡片／列表並匯出 Excel。">
+<meta property="og:site_name" content="物件追蹤">
+<meta property="og:title" content="物件追蹤｜台北市租屋・商用店面">
+<meta property="og:description" content="台北市租屋與商用店面的最新物件，每 10 分鐘自動更新，可篩選、切換卡片／列表並匯出 Excel。">
 <meta property="og:url" content="https://thinklover.github.io/591-tracker/">
 <meta property="og:image" content="https://thinklover.github.io/591-tracker/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -26,7 +26,7 @@
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z"/></svg></span>
       <div>
-        <h1>591 物件追蹤</h1>
+        <h1>物件追蹤</h1>
         <p class="sub">台北市・每 10 分鐘自動更新</p>
       </div>
     </div>
@@ -86,7 +86,6 @@
       </div>
     </div>
 
-    <p class="source-link">資料來源：<a id="source-link" target="_blank" rel="noopener noreferrer"></a></p>
 
     <form id="filters" class="panel">
       <label class="wide">關鍵字
@@ -97,7 +96,7 @@
       <label>租金（元）<span class="range"><input name="pmin" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金"><i>–</i><input name="pmax" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
       <label>坪數<span class="range"><input name="amin" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數"><i>–</i><input name="amax" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
       <label>排序<select name="sort">
-        <option value="591">591 最新（同 591 排序）</option>
+        <option value="591">最新更新</option>
         <option value="new">首次看到（找新物件）</option>
         <option value="price.asc">租金低到高</option>
         <option value="price.desc">租金高到低</option>
@@ -129,7 +128,6 @@
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<footer class="foot">資料來源：591 房屋交易網。詳細內容請以 591 為準。</footer>
 <script src="config.js"></script>
 <script src="xlsx.js"></script>
 <script src="app.js"></script>
