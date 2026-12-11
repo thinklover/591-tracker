@@ -62,8 +62,10 @@
     if (f.amax) p.append("area_ping", `lte.${f.amax}`);
     const q = f.q.replace(/["\\*%_]/g, " ").trim();
     if (q) p.append("or", `(title.ilike."*${q}*",address.ilike."*${q}*")`);
-    const newest = "first_seen_at.desc,listing_id.desc";
-    p.append("order", f.sort === "new" ? newest : `${f.sort}.nullslast,${newest}`);
+    // 591：最後一次在 591「最新」列表看到的時間。爬蟲照 591 的順序反向寫入，同一批內也與 591 一致
+    const latest = "last_seen_at.desc,first_seen_at.desc,listing_id.desc";
+    const order = { "591": latest, new: "first_seen_at.desc,listing_id.desc" }[f.sort];
+    p.append("order", order || `${f.sort}.nullslast,${latest}`);
     return p;
   }
 

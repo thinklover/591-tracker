@@ -20,6 +20,7 @@ create table if not exists public.listings (
 );
 
 create index if not exists listings_newest_idx on public.listings (source, first_seen_at desc, listing_id desc);
+create index if not exists listings_latest_idx on public.listings (source, last_seen_at desc);
 
 create table if not exists public.scrape_runs (
   id          bigint generated always as identity primary key,
