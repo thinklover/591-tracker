@@ -81,7 +81,8 @@ def main() -> int:
             rows = scrape(client, source, args.pages, counts, errors)
             counts[source]["unique"] = len(rows)
             if store and rows:
-                store.upsert(rows)
+                # 591 由新到舊；反過來寫入，最新的物件 first_seen_at 才會最大，網站排序才不會顛倒
+                store.upsert(rows[::-1])
             print(f"[{source}] 不重複合計 {len(rows)} 筆" + ("，已寫入" if store and rows else ""))
             if store is None:
                 show_sample(rows)

@@ -6,8 +6,9 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,"Ping
 header,main{max-width:1200px;margin:auto;padding:12px 16px}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 h1{font-size:1.35rem;margin:0}h1 small{color:var(--mute);font-weight:400;font-size:.85rem;margin-left:8px}
-.run{display:flex;gap:12px;align-items:center;font-size:.9rem;color:var(--mute)}
+.run{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;align-items:center;font-size:.9rem;color:var(--mute)}
 .bad{color:var(--bad)}
+.refresh-msg{flex-basis:100%;text-align:right;color:var(--fg)}.refresh-msg:empty{display:none}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:42px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 #refresh{background:var(--accent);color:var(--on);border-color:transparent;font-weight:600;white-space:nowrap}
