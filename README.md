@@ -1,9 +1,9 @@
 # 591-tracker
 
-每小時自動抓取 591 台北市「租屋」與「商用店面」的最新物件，存進 Supabase，並以靜態網站瀏覽。執行時完全不使用 AI。
+每 10 分鐘自動抓取 591 台北市「租屋」與「商用店面」的最新物件，存進 Supabase，並以靜態網站瀏覽。執行時完全不使用 AI。
 
 - 網站：<https://thinklover.github.io/591-tracker/>
-- 爬蟲：`scraper/`（Python，GitHub Actions 每小時整點執行）
+- 爬蟲：`scraper/`（Python，GitHub Actions 每 10 分鐘執行）
 - 資料庫：`supabase/schema.sql`；Edge Function：`supabase/functions/trigger-scrape`
 - 網站：`docs/`（GitHub Pages，免 build）
 
@@ -51,10 +51,10 @@ supabase secrets set GITHUB_TOKEN=<剛才的 token>
 supabase functions deploy trigger-scrape
 ```
 
-10 分鐘內已執行過會拒絕。沒部署時網站其他功能仍正常。
+3 分鐘內已執行過會拒絕。沒部署時網站其他功能仍正常。
 
 ### 7. 測試
-Actions → **scrape** → Run workflow（可選頁數）。
+Actions → **scrape** → Run workflow（頁數預設 auto，也可填固定頁數）。
 
 ## 本機執行
 
@@ -66,7 +66,7 @@ python -m unittest discover tests
 ```
 
 需 Python 3.11+；dry run 不需安裝套件，直連 Postgres 才需 `pip install -r requirements.txt`。
-頁數也可用環境變數 `PAGES` 設定，預設 3。
+頁數也可用環境變數 `PAGES` 設定，預設 `auto`：一頁一頁往下抓，直到該頁最後一筆的「N 分鐘內更新」早於上次成功執行（再多抓 10 分鐘緩衝），最多 15 頁。dry run 時往回抓 70 分鐘。
 
 ## 運作說明
 - 排序使用 591「最新」的參數 `sort=posttime_desc`。

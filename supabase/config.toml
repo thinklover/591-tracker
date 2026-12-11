@@ -1,5 +1,5 @@
 project_id = "591-tracker"
 
-# 公開網站以 anon key 呼叫；防濫用靠 CORS 來源檢查與 10 分鐘冷卻
+# 公開網站以 anon key 呼叫；防濫用靠 CORS 來源檢查與 3 分鐘冷卻
 [functions.trigger-scrape]
 verify_jwt = false

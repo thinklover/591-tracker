@@ -34,6 +34,17 @@ class RestStore:
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
 
+    def last_success_started_at(self) -> str | None:
+        req = urllib.request.Request(
+            self.base + "scrape_runs?select=started_at&status=eq.success&order=started_at.desc&limit=1",
+            headers=self.headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
+        return data[0]["started_at"] if data else None
+
     def start_run(self, run: dict) -> int:
         return self._send("POST", "scrape_runs", run, "return=representation")[0]["id"]
 
@@ -82,6 +93,12 @@ def pg_connect():
 class PgStore:
     def __init__(self):
         self.conn = pg_connect()
+
+    def last_success_started_at(self) -> str | None:
+        row = self.conn.execute(
+            "select started_at from public.scrape_runs where status='success' "
+            "order by started_at desc limit 1").fetchone()
+        return row[0].isoformat() if row else None
 
     def start_run(self, run: dict) -> int:
         return self.conn.execute(

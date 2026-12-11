@@ -2,13 +2,13 @@ name: scrape
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       pages:
-        description: 每個來源要抓的頁數
+        description: 每個來源要抓的頁數（auto＝抓到上次執行之前的物件就停）
         required: false
-        default: "3"
+        default: "auto"
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - run: pip install -q -r requirements.txt
       - run: python -m scraper
         env:
-          PAGES: ${{ inputs.pages || '3' }}
+          PAGES: ${{ inputs.pages || 'auto' }}
           SCRAPE_TRIGGER: ${{ github.event_name }}
           SCRAPLING_MCP_TOKEN: ${{ secrets.SCRAPLING_MCP_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
