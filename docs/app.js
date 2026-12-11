@@ -259,39 +259,6 @@
     } catch { /* 沒有基準時不標示新上架 */ }
   }
 
-  $("refresh").addEventListener("click", async () => {
-    const btn = $("refresh"), label = btn.querySelector(".label");
-    const say = (msg) => { $("refresh-msg").textContent = msg; };
-    const before = lastRun && lastRun.id;
-    btn.disabled = true;
-    btn.classList.add("spinning");
-    label.textContent = "觸發中…";
-    say("");
-    try {
-      const res = await fetch(`${base}/functions/v1/trigger-scrape`, { method: "POST", headers });
-      const body = await res.json().catch(() => ({}));
-      say(body.message && body.ok !== undefined ? body.message : `更新失敗（${res.status}），Edge Function 可能尚未部署`);
-      if (!res.ok) return;
-      label.textContent = "更新中…";
-      for (let i = 0; i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 15000));
-        await loadRun();
-        if (lastRun && lastRun.id !== before && lastRun.status !== "running") {
-          await loadSeed();
-          await load();
-          say("");
-          break;
-        }
-      }
-    } catch {
-      say("無法連線到更新服務，Edge Function 可能尚未部署");
-    } finally {
-      btn.disabled = false;
-      btn.classList.remove("spinning");
-      label.textContent = "立即更新";
-    }
-  });
-
   // ---------- 匯出 Excel ----------
   $("export").addEventListener("click", async () => {
     const btn = $("export"), label = btn.querySelector("span");
@@ -363,7 +330,6 @@
 
   form.district.append(...DISTRICTS.map((d) => new Option(d, d)));
   $("app").hidden = false;
-  $("refresh").disabled = false;
   setView(view);
   loadRun();
   setInterval(loadRun, 60000);
