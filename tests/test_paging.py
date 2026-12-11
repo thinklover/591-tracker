@@ -20,19 +20,21 @@ def fake_rows(page: int, ages: list[str]):
 
 
 class AutoPagingTest(unittest.TestCase):
-    def run_scrape(self, pages, ages_by_page, window=20):
+    def run_scrape(self, pages, ages_by_page, window=20, total=10_000):
         fetched = []
         client = mock.Mock()
         client.fetch_html.side_effect = lambda url: url
-        def parse(source, url):
+        def parse(source, url, region):
+            self.assertIn("region=8", url)
             page = int(url.rsplit("page=", 1)[1])
             fetched.append(page)
             if isinstance(ages_by_page.get(page), Exception):
                 raise ages_by_page[page]
-            return fake_rows(page, ages_by_page.get(page, ["1分鐘內更新"]))
-        counts, errors = {"rent": {}}, []
-        with mock.patch.object(m, "parse_page", parse), mock.patch.object(m.time, "sleep"):
-            rows = m.scrape(client, "rent", pages, window, counts, errors)
+            return fake_rows(page, ages_by_page.get(page, ["1分鐘內更新"])), total
+        counts, errors = {}, []
+        with mock.patch.object(m, "parse_list", parse), mock.patch.object(m.time, "sleep"):
+            rows = m.scrape(client, "rent", 8, pages, window, counts, errors)
+        self.counts = counts
         return fetched, rows, errors
 
     def test_stops_when_older_than_window(self):
@@ -59,6 +61,17 @@ class AutoPagingTest(unittest.TestCase):
                                                     4: RuntimeError("x"), 5: RuntimeError("x")})
         self.assertEqual(fetched, [1, 2, 3, 4, 5])
         self.assertEqual(len(errors), 3)
+
+    def test_empty_city(self):
+        fetched, rows, errors = self.run_scrape(None, {1: []}, total=0)
+        self.assertEqual((fetched, rows, errors), ([1], [], []))
+
+    def test_stops_at_last_page(self):
+        # 共 3 筆：第 1 頁 2 筆、第 2 頁 1 筆，都很新也不會去抓第 3 頁
+        fetched, rows, _ = self.run_scrape(None, {1: ["1分鐘內更新"] * 2, 2: ["2分鐘內更新"]}, total=3)
+        self.assertEqual(fetched, [1, 2])
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(self.counts["8"]["rent"], {"1": 2, "2": 1})
 
 
 if __name__ == "__main__":

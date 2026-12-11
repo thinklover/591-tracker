@@ -1,6 +1,6 @@
 import unittest
 
-from scraper.listings import EmptyPageError, page_url, parse_page
+from scraper.listings import EmptyPageError, page_url, parse_list, parse_page
 from scraper.nuxt import NuxtParseError, find_list_data, parse_nuxt
 
 ITEM = ('{id:22000001,title:"\\uD83C\\uDFE0\\u003C測試 \\"引號\\"",url:c,price:"26,000",price_unit:d,kind_name:e,'
@@ -24,6 +24,14 @@ class ParserTest(unittest.TestCase):
                          (22000001, 26000, 11.7, "4F/9F", "中山區"))
         self.assertNotIn("mobile", r["raw"])
 
+    def test_empty_city(self):
+        empty = page("").replace('total:"1"', 'total:"0"')
+        self.assertEqual(parse_list("rent", empty, 24), ([], 0))
+
+    def test_region_and_total(self):
+        rows, total = parse_list("rent", page(ITEM), 8)
+        self.assertEqual((rows[0]["region"], total), (8, 1))
+
     def test_empty_page_fails(self):
         with self.assertRaises(EmptyPageError):
             parse_page("rent", page(""))
@@ -35,7 +43,11 @@ class ParserTest(unittest.TestCase):
             find_list_data({"data": {}})
 
     def test_sort_param(self):
-        self.assertIn("sort=posttime_desc", page_url("rent", 2))
+        u = page_url("rent", 8, 2)
+        self.assertIn("sort=posttime_desc", u)
+        self.assertIn("region=8", u)
+        self.assertIn("page=2", u)
+        self.assertIn("kind=5", page_url("business", 1, 1))
 
 
 if __name__ == "__main__":

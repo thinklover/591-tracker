@@ -1,4 +1,5 @@
 """套用 supabase/schema.sql 並驗證權限（需 SUPABASE_DB_URL）。不會刪除任何既有資料。"""
+import os
 import sys
 from pathlib import Path
 
@@ -20,6 +21,17 @@ def main() -> int:
             return 1
     with conn.transaction():
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
+
+    # 清除爬到的資料（物件、詳情、聯絡資料、執行紀錄），保留登入帳號；需明確輸入 DELETE
+    reset = os.environ.get("RESET_DATA", "").strip()
+    if reset == "DELETE":
+        n = conn.execute("select count(*) from public.listings").fetchone()[0]
+        conn.execute("truncate public.listings, public.listing_details, public.listing_contacts, "
+                     "public.scrape_runs restart identity")
+        print(f"已清除資料：物件 {n} 筆，以及所有詳情、聯絡資料與執行紀錄（登入帳號保留）")
+    elif reset:
+        print(f"::error::RESET_DATA 必須是 DELETE 才會清除，收到 {reset!r}，未清除任何資料")
+        return 1
 
     ok = True
     for t in ("listings", "scrape_runs", "listing_details", "listing_contacts"):

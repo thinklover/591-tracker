@@ -3,6 +3,11 @@ name: setup-db
 # 手動執行：套用 supabase/schema.sql（可重複執行）
 on:
   workflow_dispatch:
+    inputs:
+      reset:
+        description: 要清除所有爬到的資料（物件、詳情、聯絡資料、執行紀錄）請輸入 DELETE；登入帳號不受影響。留空只套用 schema
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -20,4 +25,5 @@ jobs:
       - run: python -m scraper.setup_db
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          RESET_DATA: ${{ inputs.reset }}
           SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}

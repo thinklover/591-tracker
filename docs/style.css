@@ -54,6 +54,11 @@ main{padding-top:20px;padding-bottom:28px}
 /* ---------- 工具列 ---------- */
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
 .toolbar-end{display:flex;gap:10px;align-items:center}
+.toolbar-start{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.region-pick{position:relative;display:block}
+.region-pick .ico{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--accent);width:17px;height:17px;pointer-events:none}
+.region-pick select{padding-left:34px;min-width:150px;font-weight:600;color:var(--fg);box-shadow:var(--shadow)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .tabs{display:inline-flex;gap:4px;padding:4px;background:var(--soft);border-radius:12px}
 .tabs button{border:0;background:none;padding:7px 22px;border-radius:9px;color:var(--mute);font-weight:600;cursor:pointer}
 .tabs [aria-selected=true]{background:var(--card);color:var(--fg);box-shadow:var(--shadow)}

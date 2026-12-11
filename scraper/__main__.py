@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 
 from .db import open_store
 from .detail import DetailParseError, parse_detail
-from .listings import SOURCES, age_minutes, page_url, parse_page
+from .listings import SOURCES, age_minutes, page_url, parse_list
+from .regions import REGIONS, resolve
 from .fetch import Client, FetchError
 from .nuxt import NuxtParseError
 
@@ -21,7 +22,7 @@ PAGE_DELAY = 2  # 每頁間隔秒數，避免對 591 造成負擔
 MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
 DEFAULT_WINDOW = 70  # 分鐘；找不到上次成功執行時（首次執行、dry run）
-MAX_DETAILS = 30  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘慢慢補齊）
+MAX_DETAILS = 50  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘慢慢補齊）
 
 
 def now() -> str:
@@ -38,43 +39,51 @@ def pages_arg(v: str) -> int | None:
     return n
 
 
-def scrape(client, source: str, pages: int | None, window: int,
+def scrape(client, source: str, region: int, pages: int | None, window: int,
            counts: dict, errors: list[str]) -> list[dict]:
-    """pages 為 None 時自動決定頁數：該頁最後一筆的更新時間超過 window 分鐘就停。"""
+    """pages 為 None 時自動決定頁數：該頁最後一筆的更新時間超過 window 分鐘、或已到最後一頁就停。"""
+    label = f"{REGIONS.get(region, region)} {source}"
+    stat = counts.setdefault(str(region), {}).setdefault(source, {})
     rows: dict[int, dict] = {}
-    failed = 0
+    failed = seen = 0
     for page in range(1, (pages or MAX_PAGES) + 1):
         if page > 1:
             time.sleep(PAGE_DELAY)
-        url = page_url(source, page)
+        url = page_url(source, region, page)
         try:
-            page_rows = parse_page(source, client.fetch_html(url))
+            page_rows, total = parse_list(source, client.fetch_html(url), region)
         except Exception as e:
-            errors.append(f"{source} 第 {page} 頁：{type(e).__name__}: {e}"[:500])
-            counts[source][str(page)] = 0
+            errors.append(f"{label} 第 {page} 頁：{type(e).__name__}: {e}"[:500])
+            stat[str(page)] = 0
             print(f"::error::{errors[-1]}", file=sys.stderr)
             failed += 1
             if pages is None and failed >= 2:  # 連續失敗多半是被擋，不要一直打
                 break
             continue
         failed = 0
-        counts[source][str(page)] = len(page_rows)
+        stat[str(page)] = len(page_rows)
+        if not page_rows:
+            print(f"[{label}] 目前沒有物件", flush=True)
+            break
+        seen += len(page_rows)
         for r in page_rows:
             rows.setdefault(r["listing_id"], r)
         age = age_minutes(page_rows[-1]["updated_text"])
-        print(f"[{source}] 第 {page} 頁：{len(page_rows)} 筆，最後一筆 {page_rows[-1]['updated_text'] or '?'}  {url}",
+        print(f"[{label}] 第 {page} 頁：{len(page_rows)} 筆，最後一筆 {page_rows[-1]['updated_text'] or '?'}  {url}",
               flush=True)
+        if total >= 0 and seen >= total:  # 最後一頁
+            break
         if pages is None and (age is None or age >= window):
             break
     else:
         if pages is None:
-            print(f"::warning::[{source}] 已達 {MAX_PAGES} 頁上限，可能有漏抓", file=sys.stderr)
+            print(f"::warning::[{label}] 已達 {MAX_PAGES} 頁上限，可能有漏抓", file=sys.stderr)
     return list(rows.values())
 
 
-def fetch_details(client, store, sources: list[str], limit: int, counts: dict) -> list[str]:
+def fetch_details(client, store, sources: list[str], regions: list[int], limit: int, counts: dict) -> list[str]:
     """抓還沒有詳情的物件；暫時性錯誤下次再試，已下架或解析失敗則記錄下來不再重抓。"""
-    queues = {s: store.missing_details(s, limit) for s in sources}
+    queues = {s: store.missing_details(s, regions, limit) for s in sources}
     todo = []
     while len(todo) < limit and any(queues.values()):  # 各來源輪流，避免一邊佔滿名額
         for s in sources:
@@ -129,6 +138,9 @@ def main() -> int:
     ap.add_argument("--pages", type=pages_arg, default=os.environ.get("PAGES") or "auto",
                     help="每個來源的頁數，或 auto（預設）")
     ap.add_argument("--source", choices=list(SOURCES), action="append", help="只跑指定來源（可重複）")
+    ap.add_argument("--group", default=os.environ.get("SCRAPE_GROUP") or None,
+                    help="縣市分組（見 scraper/regions.py），all 為全部；排程執行時由 SCRAPE_SCHEDULE 決定")
+    ap.add_argument("--region", type=int, action="append", help="只跑指定縣市代碼（可重複），優先於 --group")
     ap.add_argument("--details", type=int, default=int(os.environ.get("DETAILS") or MAX_DETAILS),
                     help=f"最多抓幾筆詳情頁，0 表示不抓（預設 {MAX_DETAILS}）")
     args = ap.parse_args()
@@ -143,33 +155,44 @@ def main() -> int:
     if store is None and not args.dry_run:
         print("::warning::未設定 Supabase 憑證，改以 dry run 執行")
 
+    try:
+        group, regions = resolve(args.group, os.environ.get("SCRAPE_SCHEDULE"), args.region)
+    except ValueError as e:
+        print(f"::error::{e}", file=sys.stderr)
+        return 2
+    print(f"分組：{group}（{'、'.join(REGIONS[r] for r in regions)}）", flush=True)
+
     run_id = None
-    window = DEFAULT_WINDOW
     if store:
-        last = store.last_success_started_at()
-        if last:
-            since = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 60
-            window = int(since) + WINDOW_BUFFER
-        print(f"往回抓 {window} 分鐘內更新的物件" if args.pages is None else f"每個來源固定抓 {args.pages} 頁",
-              flush=True)
-        run_id = store.start_run({"started_at": now(), "status": "running",
-                                  "trigger": os.environ.get("SCRAPE_TRIGGER") or "local"})
+        run_id = store.start_run({"started_at": now(), "status": "running", "regions": regions,
+                                  "run_group": group, "trigger": os.environ.get("SCRAPE_TRIGGER") or "local"})
 
     sources = args.source or list(SOURCES)
-    counts: dict = {s: {} for s in sources}
+    counts: dict = {}
     errors: list[str] = []
     try:
-        for source in sources:
-            rows = scrape(client, source, args.pages, window, counts, errors)
-            counts[source]["unique"] = len(rows)
-            if store and rows:
-                # 591 由新到舊；反過來寫入，最新的物件 first_seen_at 才會最大，網站排序才不會顛倒
-                store.upsert(rows[::-1])
-            print(f"[{source}] 不重複合計 {len(rows)} 筆" + ("，已寫入" if store and rows else ""))
-            if store is None:
-                show_sample(rows)
+        for i, region in enumerate(regions):
+            window = DEFAULT_WINDOW
+            if store:
+                last = store.last_success_started_at(region)
+                if last:
+                    since = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 60
+                    window = int(since) + WINDOW_BUFFER
+            print(f"== {REGIONS[region]}：" + (f"往回抓 {window} 分鐘內更新的物件" if args.pages is None
+                                               else f"每個來源固定抓 {args.pages} 頁"), flush=True)
+            for j, source in enumerate(sources):
+                if i or j:
+                    time.sleep(PAGE_DELAY)
+                rows = scrape(client, source, region, args.pages, window, counts, errors)
+                counts[str(region)][source]["unique"] = len(rows)
+                if store and rows:
+                    # 591 由新到舊；反過來寫入，最新的物件 first_seen_at 才會最大，網站排序才不會顛倒
+                    store.upsert(rows[::-1])
+                print(f"[{REGIONS[region]} {source}] 不重複合計 {len(rows)} 筆" + ("，已寫入" if store and rows else ""))
+                if store is None:
+                    show_sample(rows)
         if store and args.details:
-            errors.extend(fetch_details(client, store, sources, args.details, counts))
+            errors.extend(fetch_details(client, store, sources, regions, args.details, counts))
     except BaseException as e:
         errors.append(f"{type(e).__name__}: {e}"[:500])
         print(f"::error::{errors[-1]}", file=sys.stderr)

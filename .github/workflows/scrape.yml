@@ -1,24 +1,38 @@
 name: scrape
 
 on:
+  # 8 個分組，時間（UTC）錯開；必須與 scraper/regions.py 的 GROUPS 一致
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0,30 * * * *"   # taipei 台北市
+    - cron: "5,35 * * * *"   # new-taipei 新北市
+    - cron: "10,40 * * * *"  # taoyuan 桃園市
+    - cron: "15,45 * * * *"  # taichung 台中市
+    - cron: "20,50 * * * *"  # tainan 台南市
+    - cron: "25,55 * * * *"  # kaohsiung 高雄市
+    - cron: "7 * * * *"      # north 基隆、新竹市、新竹縣、苗栗、宜蘭
+    - cron: "37 */2 * * *"   # south 彰化、南投、雲林、嘉義、屏東、花蓮、台東、澎湖、金門、連江
   workflow_dispatch:
     inputs:
+      group:
+        description: 要抓的分組（all＝全部依序抓）
+        type: choice
+        options: [taipei, new-taipei, taoyuan, taichung, tainan, kaohsiung, north, south, all]
+        default: taipei
       pages:
         description: 每個來源要抓的頁數（auto＝抓到上次執行之前的物件就停）
         required: false
         default: "auto"
       details:
-        description: 最多抓幾筆詳情頁（平常 30；要一次補齊舊物件可填 500，約需 25 分鐘）
+        description: 最多抓幾筆詳情頁（平常 50；要一次補齊可填 500，約需 25 分鐘）
         required: false
-        default: "30"
+        default: "50"
 
 permissions:
   contents: read
 
+# 同一分組不會同時跑兩次；不同分組可同時跑
 concurrency:
-  group: scrape
+  group: scrape-${{ github.event.schedule || inputs.group }}
   cancel-in-progress: false
 
 jobs:
@@ -35,7 +49,9 @@ jobs:
       - run: python -m scraper
         env:
           PAGES: ${{ inputs.pages || 'auto' }}
-          DETAILS: ${{ inputs.details || '30' }}
+          DETAILS: ${{ inputs.details || '50' }}
+          SCRAPE_GROUP: ${{ inputs.group }}
+          SCRAPE_SCHEDULE: ${{ github.event.schedule }}
           SCRAPE_TRIGGER: ${{ github.event_name }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
