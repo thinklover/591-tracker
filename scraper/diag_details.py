@@ -31,7 +31,7 @@ def main() -> int:
             print(f"{n:4d}  {e}")
         cur.execute("select l.source, l.listing_id, l.url, l.kind, l.region from listing_details d "
                     "join listings l using (source, listing_id) where d.status = 'error' "
-                    "order by d.fetched_at desc limit 40")
+                    "order by d.fetched_at desc limit 6")
         rows = cur.fetchall()
     client = Client()
     why = Counter()
@@ -61,6 +61,8 @@ def main() -> int:
             json.dump(nuxt, open(f"{OUT}/{source}-{lid}.json", "w"), ensure_ascii=False, default=str)
         except Exception as e:
             keys = [f"nuxt 失敗 {e}"]
+        for mm in list(re.finditer(r"__NUXT__", html))[:3]:
+            print("   snippet:", repr(html[max(0, mm.start() - 60):mm.start() + 160]))
         title = re.search(r"<title>(.*?)</title>", html, re.S)
         print(f"{source} {lid} {kind} r{region} {url}\n   {msg[:200]}\n   title={title and title[1].strip()[:80]!r}\n   keys={keys}")
         why[msg[:60]] += 1
