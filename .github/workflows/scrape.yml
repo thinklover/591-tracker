@@ -1,7 +1,7 @@
 name: scrape
 run-name: scrape ${{ inputs.group }}
 
-# 由外部定時任務每小時 :05、:35 以 workflow_dispatch 觸發各分組（GitHub 內建排程不穩定，已不使用）
+# 由 scheduler.yml 每小時 :05、:35 以 workflow_dispatch 觸發各分組（GitHub 內建排程一直沒觸發，已不使用）
 
 on:
   workflow_dispatch:

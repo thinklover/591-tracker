@@ -69,7 +69,14 @@ python -m unittest discover tests
 ## 縣市與排程分組
 縣市代碼與分組定義在 `scraper/regions.py`，網站在 `docs/app.js`，兩者必須一致（`tests/test_regions.py` 會檢查）。
 
-GitHub 內建的 schedule 一直沒有觸發，所以已從 workflow 拿掉，改由 Claude Code 的兩個定時任務，在每小時 :05 和 :35 用 workflow_dispatch 啟動各分組。每個分組各自在一台 GitHub 機器上跑。時間為台灣時間：
+GitHub 內建的 schedule 一直沒有觸發，所以已從 scrape.yml 拿掉，改由常駐的 `.github/workflows/scheduler.yml` 在每小時 :05 和 :35 用 workflow_dispatch 啟動各分組。每個分組各自在一台 GitHub 機器上跑。
+
+scheduler 每次跑約 5 小時 40 分，結束前會啟動新的自己接手（公開 repo 的 Actions 分鐘數免費）：
+- **第一次啟動**：Actions → scheduler → Run workflow。
+- **停止**：取消正在跑的 scheduler，或停用這個 workflow。
+- **停了要重新開始**：再手動執行一次。
+
+時間為台灣時間：
 
 | 分組 | 縣市 | 頻率 |
 | --- | --- | --- |
