@@ -35,6 +35,10 @@
         <span id="run" class="pill" role="status"><span class="dot"></span><span id="run-text">讀取中…</span></span>
         <span id="next" class="next"></span>
       </div>
+      <div id="account" class="account" hidden>
+        <span id="account-email" class="muted"></span>
+        <button id="logout" class="btn ghost small" type="button">登出</button>
+      </div>
     </div>
   </div>
 </header>
@@ -45,6 +49,17 @@
     <h2>請先設定 Supabase</h2>
     <p>請在 <code>docs/config.js</code> 填入 <code>SUPABASE_URL</code> 與 <code>SUPABASE_ANON_KEY</code>，步驟請見
       <a href="https://github.com/thinklover/591-tracker#readme">README</a>。</p>
+  </section>
+
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <h2>請登入</h2>
+      <p class="muted">本站資料僅供授權使用者查看。</p>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>密碼<input name="password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="login-error" role="alert" hidden></p>
+      <button class="btn primary" type="submit">登入</button>
+    </form>
   </section>
 
   <div id="app" hidden>
@@ -97,7 +112,7 @@
       <div id="cards" class="cards"></div>
       <div id="table-wrap" class="table-wrap">
         <table>
-          <thead><tr><th>物件</th><th class="r">租金</th><th>類型</th><th class="r">坪數</th><th>樓層</th><th>地址</th><th>首次看到</th></tr></thead>
+          <thead><tr><th>物件</th><th class="r">租金</th><th>類型</th><th class="r">坪數</th><th>樓層</th><th>地址</th><th>刊登者</th><th>首次看到</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -110,7 +125,11 @@
     </section>
   </div>
 </main>
-<footer class="foot">資料來源：591 房屋交易網。本站僅追蹤公開列表，詳細內容請以 591 為準。</footer>
+<dialog id="detail" class="detail" aria-label="物件詳情">
+  <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
+  <div id="detail-body"></div>
+</dialog>
+<footer class="foot">資料來源：591 房屋交易網。詳細內容請以 591 為準。</footer>
 <script src="config.js"></script>
 <script src="xlsx.js"></script>
 <script src="app.js"></script>

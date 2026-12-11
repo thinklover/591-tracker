@@ -6,19 +6,23 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
 
 from .db import open_store
+from .detail import DetailParseError, parse_detail
 from .listings import SOURCES, age_minutes, page_url, parse_page
-from .mcp_client import MCPClient
+from .mcp_client import MCPClient, MCPError
+from .nuxt import NuxtParseError
 
 MCP_URL = "https://scrapling.use.tw/mcp"
 PAGE_DELAY = 2  # 每頁間隔秒數，避免對 591 造成負擔
 MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
 DEFAULT_WINDOW = 70  # 分鐘；找不到上次成功執行時（首次執行、dry run）
+MAX_DETAILS = 30  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘慢慢補齊）
 
 
 def now() -> str:
@@ -69,6 +73,51 @@ def scrape(client: MCPClient, source: str, pages: int | None, window: int,
     return list(rows.values())
 
 
+def fetch_details(client: MCPClient, store, sources: list[str], limit: int, counts: dict) -> list[str]:
+    """抓還沒有詳情的物件；暫時性錯誤下次再試，已下架或解析失敗則記錄下來不再重抓。"""
+    queues = {s: store.missing_details(s, limit) for s in sources}
+    todo = []
+    while len(todo) < limit and any(queues.values()):  # 各來源輪流，避免一邊佔滿名額
+        for s in sources:
+            if queues[s] and len(todo) < limit:
+                todo.append((s, *queues[s].pop(0)))
+    stat = counts.setdefault("details", {"ok": 0, "gone": 0, "retry": 0})
+    problems: list[str] = []
+    for i, (source, listing_id, url) in enumerate(todo):
+        if i:
+            time.sleep(PAGE_DELAY)
+        row = {"source": source, "listing_id": listing_id, "fetched_at": now(),
+               "posted_at": None, "status": None, "detail": None, "error": None}
+        contact = None
+        try:
+            d, contact = parse_detail(source, client.fetch_html(url))
+        except (DetailParseError, NuxtParseError) as e:
+            row.update(status="error", error=str(e)[:300])
+            stat["gone"] += 1
+        except MCPError as e:
+            if re.search(r"回應狀態 (404|410)", str(e)):
+                row.update(status="gone", error=str(e)[:300])
+                stat["gone"] += 1
+            else:
+                stat["retry"] += 1
+                problems.append(f"{source} {listing_id}：{e}"[:300])
+                continue
+        else:
+            row.update(posted_at=d.pop("posted_at"), status=d.get("status"), detail=d)
+            stat["ok"] += 1
+        store.save_detail(row)
+        if contact:
+            store.save_contact({"source": source, "listing_id": listing_id, "fetched_at": row["fetched_at"], **contact})
+    print(f"[詳情] 抓 {len(todo)} 筆：成功 {stat['ok']}、下架或無法解析 {stat['gone']}、稍後重試 {stat['retry']}",
+          flush=True)
+    for p in problems:
+        print(f"::warning::詳情頁 {p}", file=sys.stderr)
+    # 全部失敗多半是 591 改版或被擋，標成錯誤讓 Actions 通知
+    if todo and stat["ok"] == 0 and stat["gone"] + stat["retry"] >= 5:
+        return [f"詳情頁全部失敗（{len(todo)} 筆），591 可能改版或擋下了請求"]
+    return []
+
+
 def show_sample(rows: list[dict], n: int = 3) -> None:
     for r in rows[:n]:
         print(f"    {r['listing_id']} | {r['title']} | {r['price']} {r['price_unit']} | {r['kind']} | "
@@ -81,6 +130,8 @@ def main() -> int:
     ap.add_argument("--pages", type=pages_arg, default=os.environ.get("PAGES") or "auto",
                     help="每個來源的頁數，或 auto（預設）")
     ap.add_argument("--source", choices=list(SOURCES), action="append", help="只跑指定來源（可重複）")
+    ap.add_argument("--details", type=int, default=int(os.environ.get("DETAILS") or MAX_DETAILS),
+                    help=f"最多抓幾筆詳情頁，0 表示不抓（預設 {MAX_DETAILS}）")
     args = ap.parse_args()
 
     token = os.environ.get("SCRAPLING_MCP_TOKEN")
@@ -118,6 +169,8 @@ def main() -> int:
             print(f"[{source}] 不重複合計 {len(rows)} 筆" + ("，已寫入" if store and rows else ""))
             if store is None:
                 show_sample(rows)
+        if store and args.details:
+            errors.extend(fetch_details(client, store, sources, args.details, counts))
     except BaseException as e:
         errors.append(f"{type(e).__name__}: {e}"[:500])
         print(f"::error::{errors[-1]}", file=sys.stderr)

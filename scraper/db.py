@@ -55,6 +55,27 @@ class RestStore:
         self._send("POST", "listings?on_conflict=source,listing_id", rows,
                    "resolution=merge-duplicates,return=minimal")
 
+    def missing_details(self, source: str, limit: int) -> list[tuple[int, str]]:
+        """還沒有詳情的物件，最近在 591 出現的優先。"""
+        req = urllib.request.Request(
+            self.base + f"listings?select=listing_id,url,listing_details(listing_id)&source=eq.{source}"
+            f"&listing_details=is.null&order=last_seen_at.desc&limit={int(limit)}",
+            headers=self.headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
+        return [(d["listing_id"], d["url"]) for d in data]
+
+    def save_detail(self, row: dict) -> None:
+        self._send("POST", "listing_details?on_conflict=source,listing_id", [row],
+                   "resolution=merge-duplicates,return=minimal")
+
+    def save_contact(self, row: dict) -> None:
+        self._send("POST", "listing_contacts?on_conflict=source,listing_id", [row],
+                   "resolution=merge-duplicates,return=minimal")
+
 
 def pg_connect():
     """直連 host 只有 IPv6（GitHub runner 不支援），因此改走 Supabase session pooler。"""
@@ -109,6 +130,27 @@ class PgStore:
         self.conn.execute(
             "update public.scrape_runs set finished_at=%s, status=%s, counts=%s::jsonb, error=%s where id=%s",
             (run["finished_at"], run["status"], json.dumps(run["counts"]), run["error"], run_id))
+
+    def missing_details(self, source: str, limit: int) -> list[tuple[int, str]]:
+        return self.conn.execute(
+            "select l.listing_id, l.url from public.listings l left join public.listing_details d "
+            "using (source, listing_id) where l.source=%s and d.listing_id is null "
+            "order by l.last_seen_at desc limit %s", (source, limit)).fetchall()
+
+    def save_detail(self, row: dict) -> None:
+        self.conn.execute(
+            "insert into public.listing_details (source, listing_id, fetched_at, posted_at, status, detail, error) "
+            "values (%(source)s, %(listing_id)s, %(fetched_at)s, %(posted_at)s, %(status)s, %(detail)s::jsonb, %(error)s) "
+            "on conflict (source, listing_id) do update set fetched_at=excluded.fetched_at, "
+            "posted_at=excluded.posted_at, status=excluded.status, detail=excluded.detail, error=excluded.error",
+            {**row, "detail": json.dumps(row["detail"], ensure_ascii=False) if row["detail"] is not None else None})
+
+    def save_contact(self, row: dict) -> None:
+        cols = ["source", "listing_id", "fetched_at", "name", "role", "company", "mobile", "phone", "line"]
+        self.conn.execute(
+            f"insert into public.listing_contacts ({', '.join(cols)}) values ({', '.join('%(' + c + ')s' for c in cols)}) "
+            f"on conflict (source, listing_id) do update set {', '.join(f'{c}=excluded.{c}' for c in cols[2:])}",
+            row)
 
     def upsert(self, rows: list[dict]) -> None:
         cols = ", ".join(COLUMNS)
