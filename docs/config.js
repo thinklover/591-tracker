@@ -2,5 +2,5 @@
 // 絕對不要把 service_role key 或資料庫密碼放進來。
 window.CONFIG = {
   SUPABASE_URL: "https://xwrcalooytftkbpejczx.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY",
+  SUPABASE_ANON_KEY: "sb_publishable_BsJbRFRtoWYqrGHlociXjg_vpdCzK5J",
 };
