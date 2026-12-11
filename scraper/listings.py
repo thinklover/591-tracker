@@ -34,6 +34,17 @@ def _number(v) -> float | None:
     return float(m[0].replace(",", "")) if m else None
 
 
+def _cover(item: dict) -> str | None:
+    """封面圖：租屋有 cover；商用只有 photoList，取第一張。"""
+    if str(item.get("cover") or "").startswith("https://"):
+        return item["cover"]
+    for p in item.get("photoList") or []:
+        url = p if isinstance(p, str) else (p.get("src") or p.get("url")) if isinstance(p, dict) else None
+        if isinstance(url, str) and url.startswith("https://"):
+            return url
+    return None
+
+
 def to_row(source: str, item: dict) -> dict:
     listing_id, title, url = item.get("id"), item.get("title"), item.get("url")
     if not listing_id or not title or not str(url).startswith("https://"):
@@ -56,7 +67,7 @@ def to_row(source: str, item: dict) -> dict:
         "address": address or None,
         "district": address.split("-")[0] if "-" in address else None,
         "updated_text": item.get("refresh_time") or None,
-        "raw": {k: v for k, v in item.items() if k not in _DROP_RAW},
+        "raw": {**{k: v for k, v in item.items() if k not in _DROP_RAW}, "cover": _cover(item)},
     }
 
 
