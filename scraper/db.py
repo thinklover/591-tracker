@@ -1,0 +1,113 @@
+"""寫入 Supabase：REST（service role key）或直連 Postgres（SUPABASE_DB_URL）。"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from urllib.parse import unquote, urlsplit
+
+COLUMNS = ["source", "listing_id", "title", "url", "price", "price_unit", "kind",
+           "area_ping", "floor", "address", "district", "updated_text", "raw"]
+
+POOLER_REGIONS = [
+    "ap-northeast-1", "ap-southeast-1", "ap-northeast-2", "ap-southeast-2", "ap-south-1",
+    "us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1",
+    "eu-central-1", "eu-central-2", "eu-west-1", "eu-west-2", "eu-west-3", "eu-north-1",
+]
+
+
+class RestStore:
+    def __init__(self, url: str, key: str):
+        self.base = url.rstrip("/") + "/rest/v1/"
+        self.headers = {"apikey": key, "Content-Type": "application/json"}
+        if key.startswith("eyJ"):  # 新版 sb_secret_ 金鑰不是 JWT，只放 apikey
+            self.headers["Authorization"] = f"Bearer {key}"
+
+    def _send(self, method: str, path: str, body, prefer: str):
+        req = urllib.request.Request(self.base + path, json.dumps(body).encode(),
+                                     {**self.headers, "Prefer": prefer}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+                return json.loads(data) if data else None
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
+
+    def start_run(self, run: dict) -> int:
+        return self._send("POST", "scrape_runs", run, "return=representation")[0]["id"]
+
+    def finish_run(self, run_id: int, run: dict) -> None:
+        self._send("PATCH", f"scrape_runs?id=eq.{run_id}", run, "return=minimal")
+
+    def upsert(self, rows: list[dict]) -> None:
+        self._send("POST", "listings?on_conflict=source,listing_id", rows,
+                   "resolution=merge-duplicates,return=minimal")
+
+
+def pg_connect():
+    """直連 host 只有 IPv6（GitHub runner 不支援），因此改走 Supabase session pooler。"""
+    import psycopg
+
+    try:
+        u = urlsplit(os.environ["SUPABASE_DB_URL"])
+        user, password = unquote(u.username), unquote(u.password)
+        direct, ref = u.hostname, u.hostname.split(".")[1]
+    except Exception:
+        # from None 且不帶內容：解析錯誤訊息可能含密碼
+        raise RuntimeError("SUPABASE_DB_URL 格式不正確") from None
+
+    if direct.endswith("pooler.supabase.com"):
+        targets = [(direct, user)]
+    else:
+        hosts = [os.environ.get("SUPABASE_POOLER_HOST", "")] if os.environ.get("SUPABASE_POOLER_HOST") else [
+            f"aws-{n}-{r}.pooler.supabase.com" for r in POOLER_REGIONS for n in (0, 1)]
+        targets = [(h, f"{user}.{ref}") for h in hosts]
+        if not os.environ.get("SUPABASE_POOLER_HOST"):
+            targets.insert(0, (direct, user))
+
+    errors = []
+    for host, name in targets:
+        try:
+            conn = psycopg.connect(host=host, port=5432, user=name, password=password,
+                                   dbname=u.path.strip("/") or "postgres",
+                                   sslmode="require", connect_timeout=10, autocommit=True)
+            print(f"已連上資料庫：{host}", flush=True)
+            return conn
+        except psycopg.OperationalError as e:
+            errors.append(f"{host}: {str(e).replace(password, '***').strip()[-120:]}")
+    raise RuntimeError("無法連上 Supabase 資料庫：\n" + "\n".join(errors))
+
+
+class PgStore:
+    def __init__(self):
+        self.conn = pg_connect()
+
+    def start_run(self, run: dict) -> int:
+        return self.conn.execute(
+            'insert into public.scrape_runs (started_at, status, "trigger") values (%s, %s, %s) returning id',
+            (run["started_at"], run["status"], run["trigger"])).fetchone()[0]
+
+    def finish_run(self, run_id: int, run: dict) -> None:
+        self.conn.execute(
+            "update public.scrape_runs set finished_at=%s, status=%s, counts=%s::jsonb, error=%s where id=%s",
+            (run["finished_at"], run["status"], json.dumps(run["counts"]), run["error"], run_id))
+
+    def upsert(self, rows: list[dict]) -> None:
+        cols = ", ".join(COLUMNS)
+        sets = ", ".join(f"{c}=excluded.{c}" for c in COLUMNS[2:])
+        self.conn.execute(
+            f"insert into public.listings ({cols}) "
+            f"select {cols} from jsonb_populate_recordset(null::public.listings, %s::jsonb) "
+            f"on conflict (source, listing_id) do update set {sets}",
+            (json.dumps(rows, ensure_ascii=False),))
+
+
+def open_store():
+    """依現有憑證選擇寫入方式；都沒有時回傳 None。"""
+    env = os.environ
+    if env.get("SUPABASE_URL") and env.get("SUPABASE_SERVICE_ROLE_KEY"):
+        return RestStore(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
+    if env.get("SUPABASE_DB_URL"):
+        return PgStore()
+    return None

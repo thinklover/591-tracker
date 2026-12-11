@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>591 物件追蹤</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>591 物件追蹤<small>台北市</small></h1>
+  <div class="run">
+    <span id="run" role="status">讀取中…</span>
+    <button id="refresh" type="button" disabled>立即更新</button>
+  </div>
+</header>
+<main>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <section id="setup" class="setup" hidden>
+    <h2>請先設定 Supabase</h2>
+    <p>請在 <code>docs/config.js</code> 填入 <code>SUPABASE_URL</code> 與 <code>SUPABASE_ANON_KEY</code>，步驟請見
+      <a href="https://github.com/thinklover/591-tracker#readme">README</a>。</p>
+  </section>
+  <div id="app" hidden>
+    <div class="tabs" role="tablist" aria-label="物件來源">
+      <button role="tab" id="tab-rent" aria-controls="list" data-source="rent">租屋</button>
+      <button role="tab" id="tab-business" aria-controls="list" data-source="business">商用</button>
+    </div>
+    <form id="filters">
+      <label class="wide">關鍵字<input name="q" type="search" placeholder="標題或地址"></label>
+      <label>行政區<select name="district"><option value="">全部</option></select></label>
+      <label>類型<select name="kind"><option value="">全部</option></select></label>
+      <label>租金（元）<span class="range"><input name="pmin" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金">–<input name="pmax" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
+      <label>坪數<span class="range"><input name="amin" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數">–<input name="amax" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
+      <label>排序<select name="sort">
+        <option value="new">最新在前</option>
+        <option value="price.asc">租金低到高</option>
+        <option value="price.desc">租金高到低</option>
+        <option value="area_ping.asc">坪數小到大</option>
+        <option value="area_ping.desc">坪數大到小</option>
+      </select></label>
+      <button type="reset">清除篩選</button>
+    </form>
+    <section id="list" role="tabpanel">
+      <p id="count" role="status"></p>
+      <table>
+        <thead><tr><th>物件</th><th>租金</th><th>類型</th><th>坪數</th><th>樓層</th><th>地址</th><th>首次看到</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <button id="more" type="button" hidden>載入更多</button>
+    </section>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

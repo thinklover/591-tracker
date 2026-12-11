@@ -1,0 +1,42 @@
+import unittest
+
+from scraper.listings import EmptyPageError, page_url, parse_page
+from scraper.nuxt import NuxtParseError, find_list_data, parse_nuxt
+
+ITEM = ('{id:22000001,title:"\\uD83C\\uDFE0\\u003C測試 \\"引號\\"",url:c,price:"26,000",price_unit:d,kind_name:e,'
+        'area:a,area_name:"11.7坪",floor_name:"4F\\u002F9F",address:"中山區-撫順街",refresh_time:"1分鐘內更新",'
+        'mobile:"0900",ok:!0,n:void 0}')
+
+
+def page(items: str) -> str:
+    return ('<script>window.__NUXT__=(function(a,b,c,d,e){return {data:{x:{data:{items:[' + items +
+            '],total:"1",topData:[{id:9,title:"廣告"}]}}},state:{topDataList:[{id:9}]}}}'
+            '(0,"","https:\\u002F\\u002Frent.591.com.tw\\u002F22000001","元/月","整層住家"))</script>')
+
+
+class ParserTest(unittest.TestCase):
+    def test_row(self):
+        rows = parse_page("rent", page(ITEM))
+        self.assertEqual(len(rows), 1)  # topData 廣告不會混進來
+        r = rows[0]
+        self.assertEqual(r["title"], '🏠<測試 "引號"')
+        self.assertEqual((r["listing_id"], r["price"], r["area_ping"], r["floor"], r["district"]),
+                         (22000001, 26000, 11.7, "4F/9F", "中山區"))
+        self.assertNotIn("mobile", r["raw"])
+
+    def test_empty_page_fails(self):
+        with self.assertRaises(EmptyPageError):
+            parse_page("rent", page(""))
+
+    def test_changed_layout_fails(self):
+        with self.assertRaises(NuxtParseError):
+            parse_nuxt("<html></html>")
+        with self.assertRaises(NuxtParseError):
+            find_list_data({"data": {}})
+
+    def test_sort_param(self):
+        self.assertIn("sort=posttime_desc", page_url("rent", 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

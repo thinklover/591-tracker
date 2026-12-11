@@ -1,0 +1,8 @@
+.env
+*.env
+.scrapling_env
+__pycache__/
+*.pyc
+.venv/
+supabase/.temp/
+supabase/.branches/
