@@ -3,7 +3,7 @@ from unittest import mock
 
 from scraper import __main__ as m
 from scraper.detail import DetailParseError, html_to_text, parse_detail
-from scraper.mcp_client import MCPError
+from scraper.fetch import FetchError
 
 
 def nuxt(body: str, args: str = '0,""') -> str:
@@ -113,8 +113,8 @@ class FetchDetailsTest(unittest.TestCase):
 
     def test_mixed(self):
         store, stat, errors = self.run_fetch({
-            "1": RENT, "2": MCPError("https://rent.591.com.tw/2 回應狀態 404"),
-            "3": MCPError("timeout"), "9": BUSINESS})
+            "1": RENT, "2": FetchError("https://rent.591.com.tw/2 回應狀態 404"),
+            "3": FetchError("timeout"), "9": BUSINESS})
         self.assertEqual(stat, {"ok": 2, "gone": 1, "retry": 1})
         self.assertEqual(errors, [])
         self.assertEqual([r["listing_id"] for r in store.details], [1, 9, 2])  # 來源輪流；暫時錯誤不寫入
@@ -131,7 +131,7 @@ class FetchDetailsTest(unittest.TestCase):
         store = FakeStore()
         store.missing_details = lambda s, n: [(i, f"https://x/{i}") for i in range(1, 6)] if s == "rent" else []
         client = mock.Mock()
-        client.fetch_html.side_effect = MCPError("blocked")
+        client.fetch_html.side_effect = FetchError("blocked")
         with mock.patch.object(m.time, "sleep"):
             errors = m.fetch_details(client, store, ["rent", "business"], 10, {})
         self.assertEqual(len(errors), 1)

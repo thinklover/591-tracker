@@ -14,11 +14,9 @@ from datetime import datetime, timezone
 from .db import open_store
 from .detail import DetailParseError, parse_detail
 from .listings import SOURCES, age_minutes, page_url, parse_page
-from .fetch import make_client
-from .mcp_client import MCPError
+from .fetch import Client, FetchError
 from .nuxt import NuxtParseError
 
-MCP_URL = "https://scrapling.use.tw/mcp"
 PAGE_DELAY = 2  # 每頁間隔秒數，避免對 591 造成負擔
 MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
@@ -95,7 +93,7 @@ def fetch_details(client, store, sources: list[str], limit: int, counts: dict) -
         except (DetailParseError, NuxtParseError) as e:
             row.update(status="error", error=str(e)[:300])
             stat["gone"] += 1
-        except MCPError as e:
+        except FetchError as e:
             if re.search(r"回應狀態 (404|410)", str(e)):
                 row.update(status="gone", error=str(e)[:300])
                 stat["gone"] += 1
@@ -136,13 +134,10 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        client = make_client(os.environ.get("FETCH_MODE") or "auto",
-                             os.environ.get("SCRAPLING_MCP_URL") or MCP_URL, os.environ.get("SCRAPLING_MCP_TOKEN"))
-    except (ValueError, ImportError) as e:
-        print(f"無法建立抓取方式：{e}（請安裝 scrapling 或設定 SCRAPLING_MCP_TOKEN）", file=sys.stderr)
+        client = Client()
+    except ImportError:
+        print("缺少 scrapling，請先 pip install -r requirements.txt", file=sys.stderr)
         return 2
-    print(f"抓取方式：{client.mode}（本機 {'可用' if client.local else '不可用'}、"
-          f"MCP {'可用' if client.mcp else '未設定'}）", flush=True)
 
     store = None if args.dry_run else open_store()
     if store is None and not args.dry_run:
@@ -181,9 +176,9 @@ def main() -> int:
         if not isinstance(e, Exception):
             raise
     finally:
-        counts["fetch"] = dict(client.stats, last_local_error=client.last_local_error or None)
-        print(f"[抓取] 本機 {client.stats['local']} 次、MCP {client.stats['mcp']} 次、本機失敗 {client.stats['local_failed']} 次"
-              + (f"（最後錯誤：{client.last_local_error}）" if client.last_local_error else ""), flush=True)
+        counts["fetch"] = dict(client.stats, last_error=client.last_error or None)
+        print(f"[抓取] 成功 {client.stats['ok']} 次、失敗 {client.stats['failed']} 次"
+              + (f"（最後錯誤：{client.last_error}）" if client.last_error else ""), flush=True)
         if store:
             store.finish_run(run_id, {
                 "finished_at": now(),
