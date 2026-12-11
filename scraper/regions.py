@@ -21,9 +21,9 @@ GROUPS: dict[str, dict] = {
     "taichung": {"name": "台中市", "regions": [8], "cron": "5,35 * * * *"},
     "tainan": {"name": "台南市", "regions": [15], "cron": "5,35 * * * *"},
     "kaohsiung": {"name": "高雄市", "regions": [17], "cron": "5,35 * * * *"},
-    "north": {"name": "北部其他", "regions": [2, 4, 5, 7, 21], "cron": "5 * * * *"},
+    "north": {"name": "北部其他", "regions": [2, 4, 5, 7, 21], "cron": "5,35 * * * *"},
     "south": {"name": "中南東其他", "regions": [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26],
-              "cron": "5 */2 * * *"},
+              "cron": "5,35 * * * *"},
 }
 
 

@@ -22,8 +22,8 @@
     "taichung": { name: "台中市", cron: "5,35 * * * *", regions: [8] },
     "tainan": { name: "台南市", cron: "5,35 * * * *", regions: [15] },
     "kaohsiung": { name: "高雄市", cron: "5,35 * * * *", regions: [17] },
-    "north": { name: "北部其他", cron: "5 * * * *", regions: [2, 4, 5, 7, 21] },
-    "south": { name: "中南東其他", cron: "5 */2 * * *", regions: [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26] },
+    "north": { name: "北部其他", cron: "5,35 * * * *", regions: [2, 4, 5, 7, 21] },
+    "south": { name: "中南東其他", cron: "5,35 * * * *", regions: [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26] },
   };
   const groupOf = (r) => Object.values(GROUPS).find((g) => g.regions.includes(r));
   const cronParts = (cron) => {
