@@ -1,39 +1,28 @@
-"""一次性：從 591 列表頁的 __NUXT__ 找出縣市清單（id 與名稱）。"""
-import json
+"""一次性：逐一嘗試 region=1..30，從頁面標題與第一筆物件地址判斷是哪個縣市。"""
+import re
 import sys
+import time
 
 sys.path.insert(0, ".")
-from scraper.fetch import Client  # noqa: E402
-from scraper.nuxt import parse_nuxt  # noqa: E402
+from scraper.fetch import Client, FetchError  # noqa: E402
+from scraper.listings import parse_page  # noqa: E402
 
-CITY = ("市", "縣")
-
-
-def walk(o, path="$"):
-    if isinstance(o, list):
-        items = [x for x in o if isinstance(x, dict)]
-        named = [x for x in items if any(isinstance(v, str) and v.endswith(CITY) and len(v) <= 4 for v in x.values())]
-        if len(named) >= 15:
-            yield path, items
-        for i, x in enumerate(o):
-            yield from walk(x, f"{path}[{i}]")
-    elif isinstance(o, dict):
-        for k, v in o.items():
-            yield from walk(v, f"{path}.{k}")
-
-
-c = Client()
-for url in ("https://rent.591.com.tw/list?region=1&sort=posttime_desc",
-            "https://business.591.com.tw/list?type=1&region=1&kind=5&sort=posttime_desc"):
-    data = parse_nuxt(c.fetch_html(url))
-    print("=====", url)
-    seen = set()
-    for path, items in walk(data):
-        sig = json.dumps([{k: v for k, v in x.items() if not isinstance(v, (list, dict))} for x in items],
-                         ensure_ascii=False)
-        if sig in seen:
+c = Client(retries=2)
+for source, base in (("rent", "https://rent.591.com.tw/list?sort=posttime_desc&region="),
+                     ("business", "https://business.591.com.tw/list?type=1&kind=5&sort=posttime_desc&region=")):
+    for rid in range(1, 31):
+        url = base + str(rid)
+        try:
+            html = c.fetch_html(url)
+        except FetchError as e:
+            print(f"{source}\t{rid}\tERROR\t{e}")
             continue
-        seen.add(sig)
-        print("---", path, len(items))
-        for x in items:
-            print(json.dumps({k: v for k, v in x.items() if not isinstance(v, (list, dict))}, ensure_ascii=False))
+        title = re.search(r"<title>(.*?)</title>", html, re.S)
+        try:
+            rows = parse_page(source, html)
+        except Exception as e:  # noqa: BLE001
+            rows = []
+            print(f"{source}\t{rid}\tparse error {e}")
+        addrs = [r.get("address") or "" for r in rows[:3]]
+        print(f"{source}\t{rid}\t{len(rows)}\t{(title.group(1).strip() if title else '')[:40]}\t{' | '.join(addrs)}", flush=True)
+        time.sleep(1.5)
