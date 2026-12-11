@@ -619,12 +619,9 @@
     loadSeed().then(() => { if (r === region) load(); });
   }
 
-  // 縣市選單：6 個直轄市各自一組，其餘依分組
-  for (const g of Object.values(GROUPS)) {
-    const parent = g.regions.length > 1 ? $("region").appendChild(document.createElement("optgroup")) : $("region");
-    if (g.regions.length > 1) parent.label = g.name;
-    g.regions.forEach((r) => parent.append(new Option(REGIONS[r], r)));
-  }
+  // 縣市選單：直接列出縣市（依 591 的代碼順序，大致由北到南）
+  Object.keys(REGIONS).map(Number).sort((a, b) => a - b)
+    .forEach((r) => $("region").append(new Option(REGIONS[r], r)));
   $("region").addEventListener("change", (e) => selectRegion(Number(e.target.value)));
 
   document.querySelectorAll("[role=tab]").forEach((t) => t.addEventListener("click", () => select(t.dataset.source)));
