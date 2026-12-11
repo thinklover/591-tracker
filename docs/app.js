@@ -4,6 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const PAGE = 48;
   const EXPORT_MAX = 10000;
+  const EXPORT_BATCH = 200; // 含完整詳情，每批不要太大
   const DAY = 24 * 60 * 60 * 1000;
   const SCHEDULE_MIN = 10; // 與 .github/workflows/scrape.yml 的 cron 一致
   const DISTRICTS = "中正區 大同區 中山區 松山區 大安區 萬華區 信義區 士林區 北投區 內湖區 南港區 文山區".split(" ");
@@ -97,6 +98,8 @@
     "cover:raw->>cover,layout:raw->>layoutStr,near:raw->surrounding,fitment:raw->>fitment_name," +
     "contact:listing_contacts(name,role,company,mobile,phone,line)," +
     "info:listing_details(status,posted_at,deposit:detail->>deposit,publish_text:detail->>publish_text)";
+
+  const EXPORT_FIELDS = FIELDS.replace("publish_text:detail->>publish_text)", "publish_text:detail->>publish_text,detail,fetched_at)");
 
   function query(limit, from) {
     const f = Object.fromEntries(new FormData(form));
@@ -476,11 +479,17 @@
       const all = [];
       while (all.length < total) {
         label.textContent = `匯出中 ${Math.round((all.length / total) * 100)}%`;
-        const { data } = await api("listings", query(Math.min(1000, total - all.length), all.length));
+        const p = query(Math.min(EXPORT_BATCH, total - all.length), all.length);
+        p.set("select", EXPORT_FIELDS);
+        const { data } = await api("listings", p);
         if (!data.length) break;
         all.push(...data);
       }
-      const columns = [
+      const MAX_CELL = 32000; // Excel 單一儲存格上限 32767 字
+      const cut = (t) => (t && t.length > MAX_CELL ? `${t.slice(0, MAX_CELL)}…` : t || null);
+      const pairText = (list) => (list && list.length ? list.map((x) => `${x.label}：${x.value}`).join("；") : null);
+      const det = (r) => (r.info && r.info.detail) || null;
+      const base = [
         { header: "物件編號", width: 11 }, { header: "標題", width: 46 }, { header: "租金", width: 11 },
         { header: "單位", width: 8 }, { header: "類型", width: 11 }, { header: "格局", width: 10 },
         { header: "坪數", width: 8 }, { header: "樓層", width: 10 }, { header: "行政區", width: 8 },
@@ -490,13 +499,41 @@
         { header: "押金", width: 14 }, { header: "刊登時間", width: 18 },
         { header: "更新", width: 14 }, { header: "首次看到", width: 18 }, { header: "連結", width: 34 },
       ];
-      const rows = all.map((r) => [
-        r.listing_id, r.title, r.price == null ? "面議" : Number(r.price), r.price_unit, r.kind, r.layout,
-        r.area_ping == null ? null : Number(r.area_ping), r.floor, r.district, r.address, nearText(r), r.fitment,
-        ...(c => [c.name, c.role, c.company, c.mobile, c.phone, c.line])(r.contact || {}),
-        r.info && r.info.deposit, r.info && r.info.posted_at ? fullTime(r.info.posted_at) : null,
-        r.updated_text, fullTime(r.first_seen_at), r.url,
-      ]);
+      // 屋況資料（屋齡、權狀坪數、最短租期…）每個項目一欄，名稱與上面重複的略過
+      const taken = new Set(base.map((c) => c.header));
+      const attrNames = [];
+      all.forEach((r) => (det(r)?.attributes || []).forEach(({ label }) => {
+        if (!taken.has(label) && !attrNames.includes(label)) attrNames.push(label);
+      }));
+      const columns = [
+        ...base,
+        ...attrNames.map((h) => ({ header: h, width: Math.max(10, h.length * 2 + 4) })),
+        { header: "費用", width: 30 }, { header: "提供設備", width: 30 }, { header: "租住說明", width: 30 },
+        { header: "特色", width: 20 }, { header: "仲介服務費", width: 10 }, { header: "社區", width: 16 },
+        { header: "周邊", width: 40 }, { header: "屋況介紹", width: 60 }, { header: "照片數", width: 8 },
+        { header: "照片連結", width: 40 }, { header: "地圖", width: 34 }, { header: "詳情狀態", width: 10 },
+      ];
+      const rows = all.map((r) => {
+        const d = det(r) || {};
+        const attrs = Object.fromEntries((d.attributes || []).map((x) => [x.label, x.value]));
+        const status = !r.info ? "尚未抓取" : { gone: "已下架", error: "無法解析" }[r.info.status] || (r.info.detail ? "已抓取" : r.info.status);
+        return [
+          r.listing_id, r.title, r.price == null ? "面議" : Number(r.price), r.price_unit, r.kind, r.layout,
+          r.area_ping == null ? null : Number(r.area_ping), r.floor, r.district, r.address, nearText(r), r.fitment,
+          ...((c) => [c.name, c.role, c.company, c.mobile, c.phone, c.line])(r.contact || {}),
+          r.info && r.info.deposit, r.info && r.info.posted_at ? fullTime(r.info.posted_at) : null,
+          r.updated_text, fullTime(r.first_seen_at), r.url,
+          ...attrNames.map((h) => attrs[h] ?? null),
+          pairText(d.costs), (d.facilities || []).join("、") || null, pairText(d.rules),
+          (d.tags || []).join("、") || null,
+          d.service_fee == null ? null : d.service_fee ? "需付" : "免付",
+          d.community || null,
+          (d.nearby || []).map((n) => [n.type, n.name, n.distance].filter(Boolean).join(" ")).join("；") || null,
+          cut(d.description), d.photos ? d.photos.length : null, cut((d.photos || []).join("\n")),
+          d.lat && d.lng ? `https://www.google.com/maps?q=${d.lat},${d.lng}` : null,
+          status,
+        ];
+      });
       const blob = window.XLSX_LITE.build(SOURCES[s].name, columns, rows);
       const d = new Date(), pad = (n) => String(n).padStart(2, "0");
       const a = document.createElement("a");
