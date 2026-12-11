@@ -14,16 +14,16 @@
     17: "高雄市", 19: "屏東縣", 21: "宜蘭縣", 22: "台東縣", 23: "花蓮縣", 24: "澎湖縣", 25: "金門縣",
     26: "連江縣",
   };
-  // 排程分組；cron 為 UTC，與 .github/workflows/scrape.yml 一致
+  // 排程分組；cron 為 UTC，與 scraper/regions.py 一致（scheduler.yml 啟動各分組的時間）
   const GROUPS = {
-    "taipei": { name: "台北市", cron: "0,30 * * * *", regions: [1] },
+    "taipei": { name: "台北市", cron: "5,35 * * * *", regions: [1] },
     "new-taipei": { name: "新北市", cron: "5,35 * * * *", regions: [3] },
-    "taoyuan": { name: "桃園市", cron: "10,40 * * * *", regions: [6] },
-    "taichung": { name: "台中市", cron: "15,45 * * * *", regions: [8] },
-    "tainan": { name: "台南市", cron: "20,50 * * * *", regions: [15] },
-    "kaohsiung": { name: "高雄市", cron: "25,55 * * * *", regions: [17] },
-    "north": { name: "北部其他", cron: "7 * * * *", regions: [2, 4, 5, 7, 21] },
-    "south": { name: "中南東其他", cron: "37 */2 * * *", regions: [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26] },
+    "taoyuan": { name: "桃園市", cron: "5,35 * * * *", regions: [6] },
+    "taichung": { name: "台中市", cron: "5,35 * * * *", regions: [8] },
+    "tainan": { name: "台南市", cron: "5,35 * * * *", regions: [15] },
+    "kaohsiung": { name: "高雄市", cron: "5,35 * * * *", regions: [17] },
+    "north": { name: "北部其他", cron: "5 * * * *", regions: [2, 4, 5, 7, 21] },
+    "south": { name: "中南東其他", cron: "5 */2 * * *", regions: [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26] },
   };
   const groupOf = (r) => Object.values(GROUPS).find((g) => g.regions.includes(r));
   const cronParts = (cron) => {
@@ -346,7 +346,7 @@
     const n = nextRun();
     const mins = Math.max(1, Math.ceil((n - Date.now()) / 60000));
     $("next").textContent = running ? "正在更新中…" : `下次預計 ${hhmm(n)} 更新（約 ${mins} 分鐘後）`;
-    $("next").title = `依${everyText(groupOf(region).cron)}的排程推算；GitHub 排程常會延遲幾分鐘`;
+    $("next").title = `依${everyText(groupOf(region).cron)}的排程推算；實際開始時間可能延遲幾分鐘`;
   }
   async function loadRun() {
     const rg = region;

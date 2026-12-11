@@ -1,8 +1,8 @@
 """縣市代碼與排程分組。
 
 591 的 region 代碼（租屋、商用相同），2026-12 實際逐一查證；9、16、18、20、27 以後不是縣市。
-GROUPS 的 cron 必須與 .github/workflows/scrape.yml 的 schedule 完全一致（用來判斷是哪一組觸發），
-也要與 docs/app.js 的 GROUPS 一致（網站推算下次更新時間）。
+GROUPS 的 cron 是 .github/workflows/scheduler.yml 啟動各分組的時間（每小時 :05、:35），
+必須與 docs/app.js 的 GROUPS 一致（網站推算下次更新時間）。
 """
 from __future__ import annotations
 
@@ -13,17 +13,17 @@ REGIONS: dict[int, str] = {
     26: "連江縣",
 }
 
-# 時間為 UTC；分鐘錯開，避免同一時間大量請求 591
+# 時間為 UTC；各分組在不同的 GitHub 機器上同時跑
 GROUPS: dict[str, dict] = {
-    "taipei": {"name": "台北市", "regions": [1], "cron": "0,30 * * * *"},
+    "taipei": {"name": "台北市", "regions": [1], "cron": "5,35 * * * *"},
     "new-taipei": {"name": "新北市", "regions": [3], "cron": "5,35 * * * *"},
-    "taoyuan": {"name": "桃園市", "regions": [6], "cron": "10,40 * * * *"},
-    "taichung": {"name": "台中市", "regions": [8], "cron": "15,45 * * * *"},
-    "tainan": {"name": "台南市", "regions": [15], "cron": "20,50 * * * *"},
-    "kaohsiung": {"name": "高雄市", "regions": [17], "cron": "25,55 * * * *"},
-    "north": {"name": "北部其他", "regions": [2, 4, 5, 7, 21], "cron": "7 * * * *"},
+    "taoyuan": {"name": "桃園市", "regions": [6], "cron": "5,35 * * * *"},
+    "taichung": {"name": "台中市", "regions": [8], "cron": "5,35 * * * *"},
+    "tainan": {"name": "台南市", "regions": [15], "cron": "5,35 * * * *"},
+    "kaohsiung": {"name": "高雄市", "regions": [17], "cron": "5,35 * * * *"},
+    "north": {"name": "北部其他", "regions": [2, 4, 5, 7, 21], "cron": "5 * * * *"},
     "south": {"name": "中南東其他", "regions": [10, 11, 13, 12, 14, 19, 23, 22, 24, 25, 26],
-              "cron": "37 */2 * * *"},
+              "cron": "5 */2 * * *"},
 }
 
 

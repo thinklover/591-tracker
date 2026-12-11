@@ -1,0 +1,62 @@
+name: scheduler
+
+# GitHub 內建的 schedule 在這個 repo 一直沒有觸發，所以改用這個常駐的工作來啟動各分組：
+# 每小時 :05、:35 用 workflow_dispatch 啟動 scrape.yml（時間與 scraper/regions.py 的 GROUPS 一致），
+# 跑約 5 小時 40 分後再啟動一個新的自己接手（GitHub 單一工作最長 6 小時）。
+# 公開 repo 的 Actions 分鐘數免費。要停止：到 Actions 取消正在跑的 scheduler，或停用這個 workflow。
+# 第一次要手動執行一次（Actions → scheduler → Run workflow）。
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "3 */6 * * *" # 保險：萬一接力中斷，GitHub 排程若有觸發會重新接上
+
+permissions:
+  actions: write
+  contents: read
+
+# 同時只會有一個 scheduler 在跑；接手的那個會排隊等前一個結束
+concurrency:
+  group: scheduler
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_SECONDS: "20400" # 5 小時 40 分
+    steps:
+      - name: 每小時 :05、:35 啟動各分組
+        run: |
+          dispatch() {
+            for i in 1 2 3; do
+              if gh api -X POST "repos/$REPO/actions/workflows/$1/dispatches" -f ref=main "${@:2}" >/dev/null; then
+                echo "$(date -u +%H:%M) 已啟動 $1 ${*:2}"; return 0
+              fi
+              sleep 5
+            done
+            echo "::warning::啟動 $1 ${*:2} 失敗"
+          }
+          end=$(( $(date +%s) + RUN_SECONDS ))
+          last=""
+          while [ "$(date +%s)" -lt "$end" ]; do
+            h=$((10#$(date -u +%H))); m=$((10#$(date -u +%M))); slot="$h:$m"
+            if [ "$slot" != "$last" ] && { [ "$m" = 5 ] || [ "$m" = 35 ]; }; then
+              last=$slot
+              groups="taipei new-taipei taoyuan taichung tainan kaohsiung"
+              [ "$m" = 5 ] && groups="$groups north"
+              [ "$m" = 5 ] && [ $((h % 2)) = 0 ] && groups="$groups south"
+              for g in $groups; do dispatch scrape.yml -f "inputs[group]=$g"; done
+            fi
+            sleep $(( 60 - 10#$(date +%S) + 1 ))
+          done
+      - name: 啟動下一個 scheduler 接手
+        if: success() || failure() # 手動取消時不接手，這樣取消就能停止
+        run: |
+          for i in 1 2 3 4 5; do
+            gh api -X POST "repos/$REPO/actions/workflows/scheduler.yml/dispatches" -f ref=main && exit 0
+            sleep 10
+          done
+          echo "::error::無法啟動下一個 scheduler，請到 Actions 手動執行"; exit 1
