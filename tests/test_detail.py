@@ -140,3 +140,14 @@ class FetchDetailsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_region_detail_limit():
+    from scraper.__main__ import region_detail_limit
+    assert region_detail_limit(50, 1) == 50
+    assert region_detail_limit(500, 1) == 500
+    assert region_detail_limit(50, 5) == 10
+    assert region_detail_limit(50, 22) == 10
+    assert region_detail_limit(500, 11) == 46
+    assert region_detail_limit(5, 3) == 5
+    assert region_detail_limit(0, 3) == 0

@@ -23,6 +23,7 @@ MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
 DEFAULT_WINDOW = 70  # 分鐘；找不到上次成功執行時（首次執行、dry run）
 MAX_DETAILS = 50  # 每次執行最多抓幾筆詳情頁（新物件優先，其餘慢慢補齊）
+MIN_REGION_DETAILS = 10  # 多縣市分組時，每個縣市至少分到的詳情名額
 
 
 def now() -> str:
@@ -89,7 +90,7 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
         for s in sources:
             if queues[s] and len(todo) < limit:
                 todo.append((s, *queues[s].pop(0)))
-    stat = counts.setdefault("details", {"ok": 0, "gone": 0, "retry": 0})
+    stat = {"ok": 0, "gone": 0, "retry": 0}
     problems: list[str] = []
     for i, (source, listing_id, url) in enumerate(todo):
         if i:
@@ -116,7 +117,11 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
         store.save_detail(row)
         if contact:
             store.save_contact({"source": source, "listing_id": listing_id, "fetched_at": row["fetched_at"], **contact})
-    print(f"[詳情] 抓 {len(todo)} 筆：成功 {stat['ok']}、下架或無法解析 {stat['gone']}、稍後重試 {stat['retry']}",
+    total = counts.setdefault("details", {"ok": 0, "gone": 0, "retry": 0})
+    for k, v in stat.items():
+        total[k] += v
+    where = "、".join(REGIONS.get(r, str(r)) for r in regions)
+    print(f"[{where} 詳情] 抓 {len(todo)} 筆：成功 {stat['ok']}、下架或無法解析 {stat['gone']}、稍後重試 {stat['retry']}",
           flush=True)
     for p in problems:
         print(f"::warning::詳情頁 {p}", file=sys.stderr)
@@ -124,6 +129,13 @@ def fetch_details(client, store, sources: list[str], regions: list[int], limit: 
     if todo and stat["ok"] == 0 and stat["gone"] + stat["retry"] >= 5:
         return [f"詳情頁全部失敗（{len(todo)} 筆），591 可能改版或擋下了請求"]
     return []
+
+
+def region_detail_limit(total: int, n_regions: int) -> int:
+    """每個縣市的詳情名額：總數平均分配，但至少 MIN_REGION_DETAILS 筆。"""
+    if total <= 0:
+        return 0
+    return max(-(-total // n_regions), min(total, MIN_REGION_DETAILS))
 
 
 def show_sample(rows: list[dict], n: int = 3) -> None:
@@ -142,7 +154,7 @@ def main() -> int:
                     help="縣市分組（見 scraper/regions.py），all 為全部；排程執行時由 SCRAPE_SCHEDULE 決定")
     ap.add_argument("--region", type=int, action="append", help="只跑指定縣市代碼（可重複），優先於 --group")
     ap.add_argument("--details", type=int, default=int(os.environ.get("DETAILS") or MAX_DETAILS),
-                    help=f"最多抓幾筆詳情頁，0 表示不抓（預設 {MAX_DETAILS}）")
+                    help=f"最多抓幾筆詳情頁，多縣市時平均分給各縣市，0 表示不抓（預設 {MAX_DETAILS}）")
     args = ap.parse_args()
 
     try:
@@ -170,6 +182,9 @@ def main() -> int:
     sources = args.source or list(SOURCES)
     counts: dict = {}
     errors: list[str] = []
+    per_region = region_detail_limit(args.details, len(regions))
+    if store and per_region:
+        print(f"詳情：每個縣市最多抓 {per_region} 筆", flush=True)
     try:
         for i, region in enumerate(regions):
             window = DEFAULT_WINDOW
@@ -191,8 +206,10 @@ def main() -> int:
                 print(f"[{REGIONS[region]} {source}] 不重複合計 {len(rows)} 筆" + ("，已寫入" if store and rows else ""))
                 if store is None:
                     show_sample(rows)
-        if store and args.details:
-            errors.extend(fetch_details(client, store, sources, regions, args.details, counts))
+            # 每個縣市抓完列表就接著補它的詳情，不用等全部縣市跑完
+            if store and per_region:
+                time.sleep(PAGE_DELAY)
+                errors.extend(fetch_details(client, store, sources, [region], per_region, counts))
     except BaseException as e:
         errors.append(f"{type(e).__name__}: {e}"[:500])
         print(f"::error::{errors[-1]}", file=sys.stderr)
