@@ -1,5 +1,5 @@
-name: scrape
-run-name: scrape ${{ inputs.group }}
+name: 591 爬蟲
+run-name: "爬蟲｜${{ inputs.group == 'taipei' && '台北市' || inputs.group == 'new-taipei' && '新北市' || inputs.group == 'taoyuan' && '桃園市' || inputs.group == 'taichung' && '台中市' || inputs.group == 'tainan' && '台南市' || inputs.group == 'kaohsiung' && '高雄市' || inputs.group == 'north' && '北部（基隆、新竹、苗栗、宜蘭）' || inputs.group == 'south' && '中南東及離島' || inputs.group == 'all' && '全部縣市' || inputs.group }}"
 
 # 由 Claude Code 的定時任務每小時 :05、:35 以 workflow_dispatch 觸發各分組（GitHub 內建排程一直沒觸發，已不使用）
 # 兩個工作，在不同機器上跑：
@@ -41,6 +41,7 @@ env:
 
 jobs:
   listings:
+    name: ① 列表爬蟲
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -56,6 +57,7 @@ jobs:
           DETAILS: "0"
 
   details:
+    name: ② 詳情爬蟲
     needs: listings
     # 列表失敗也照樣補詳情；手動取消則不跑
     if: (success() || failure()) && inputs.detail_minutes != '0'
