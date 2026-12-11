@@ -4,8 +4,12 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote, urlsplit
+
+RETRY_AFTER = timedelta(hours=1)  # 解析失敗的詳情，隔多久再重抓
 
 COLUMNS = ["source", "listing_id", "region", "title", "url", "price", "price_unit", "kind",
            "area_ping", "floor", "address", "district", "updated_text", "raw"]
@@ -70,6 +74,21 @@ class RestStore:
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
         return [(d["listing_id"], d["url"]) for d in data]
+
+    def failed_details(self, source: str, regions: list[int], limit: int) -> list[tuple[int, str]]:
+        """之前解析失敗、超過 RETRY_AFTER 的詳情，再試一次。"""
+        since = (datetime.now(timezone.utc) - RETRY_AFTER).isoformat()
+        req = urllib.request.Request(
+            self.base + f"listing_details?select=listing_id,listings!inner(url)&source=eq.{source}&status=eq.error"
+            f"&fetched_at=lt.{urllib.parse.quote(since)}"
+            f"&listings.region=in.({','.join(str(int(r)) for r in regions)})&order=fetched_at.asc&limit={int(limit)}",
+            headers=self.headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Supabase REST {e.code}: {e.read()[:300]!r}") from None
+        return [(d["listing_id"], d["listings"]["url"]) for d in data]
 
     def save_detail(self, row: dict) -> None:
         self._send("POST", "listing_details?on_conflict=source,listing_id", [row],
@@ -140,6 +159,13 @@ class PgStore:
             "select l.listing_id, l.url from public.listings l left join public.listing_details d "
             "using (source, listing_id) where l.source=%s and l.region = any(%s) and d.listing_id is null "
             "order by l.last_seen_at desc limit %s", (source, regions, limit)).fetchall()
+
+    def failed_details(self, source: str, regions: list[int], limit: int) -> list[tuple[int, str]]:
+        return self.conn.execute(
+            "select l.listing_id, l.url from public.listing_details d join public.listings l "
+            "using (source, listing_id) where d.source=%s and l.region = any(%s) and d.status='error' "
+            "and d.fetched_at < now() - %s order by d.fetched_at limit %s",
+            (source, regions, RETRY_AFTER, limit)).fetchall()
 
     def save_detail(self, row: dict) -> None:
         self.conn.execute(

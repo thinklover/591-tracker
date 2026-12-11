@@ -115,7 +115,7 @@ class FetchDetailsTest(unittest.TestCase):
         store, stat, errors = self.run_fetch({
             "1": RENT, "2": FetchError("https://rent.591.com.tw/2 回應狀態 404"),
             "3": FetchError("timeout"), "9": BUSINESS})
-        self.assertEqual(stat, {"ok": 2, "gone": 1, "retry": 1})
+        self.assertEqual(stat, {"ok": 2, "gone": 1, "error": 0, "retry": 1})
         self.assertEqual(errors, [])
         self.assertEqual([r["listing_id"] for r in store.details], [1, 9, 2])  # 來源輪流；暫時錯誤不寫入
         self.assertEqual(store.details[2]["status"], "gone")
@@ -138,16 +138,46 @@ class FetchDetailsTest(unittest.TestCase):
         self.assertEqual(store.details, [])
 
 
+class DetailsOnlyTest(unittest.TestCase):
+    def test_retries_failed_and_stops_when_done(self):
+        store = FakeStore()
+        store.failed_details = lambda s, rg, n: [(7, "https://rent.591.com.tw/7")] if s == "rent" else []
+        pages = {"1": RENT, "2": RENT, "3": RENT, "7": RENT, "9": BUSINESS}
+        done: set = set()
+        real_missing = store.missing_details
+        store.missing_details = lambda s, rg, n: [x for x in real_missing(s, rg, n) if x[0] not in done]
+        store.failed_details_orig = store.failed_details
+        store.failed_details = lambda s, rg, n: [x for x in store.failed_details_orig(s, rg, n) if x[0] not in done]
+        orig_save = store.save_detail
+        store.save_detail = lambda row: (done.add(row["listing_id"]), orig_save(row))
+        client = mock.Mock()
+        client.stats = {"ok": 0, "failed": 0}
+        client.fetch_html.side_effect = lambda url: pages[url.rsplit("/", 1)[1]]
+        with mock.patch.object(m.time, "sleep"):
+            rc = m.details_only(client, store, ["rent", "business"], [1], 5)
+        self.assertEqual(rc, 0)
+        self.assertEqual(sorted(r["listing_id"] for r in store.details), [1, 2, 3, 7, 9])
+
+    def test_deadline(self):
+        store = FakeStore()
+        client = mock.Mock()
+        client.fetch_html.return_value = RENT
+        with mock.patch.object(m.time, "sleep"):
+            m.fetch_details(client, store, ["rent", "business"], [1], 10, {}, deadline=1)
+        self.assertEqual(store.details, [])
+
+
 if __name__ == "__main__":
     unittest.main()
 
 
 def test_region_detail_limit():
     from scraper.__main__ import region_detail_limit
-    assert region_detail_limit(50, 1) == 50
+    assert region_detail_limit(150, 1) == 150
     assert region_detail_limit(500, 1) == 500
-    assert region_detail_limit(50, 5) == 10
-    assert region_detail_limit(50, 22) == 10
+    assert region_detail_limit(150, 5) == 30
+    assert region_detail_limit(150, 11) == 30
+    assert region_detail_limit(150, 22) == 30
     assert region_detail_limit(500, 11) == 46
     assert region_detail_limit(5, 3) == 5
     assert region_detail_limit(0, 3) == 0
