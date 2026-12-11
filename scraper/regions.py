@@ -1,7 +1,7 @@
 """縣市代碼與排程分組。
 
 591 的 region 代碼（租屋、商用相同），2026-12 實際逐一查證；9、16、18、20、27 以後不是縣市。
-GROUPS 的 cron 是 .github/workflows/scheduler.yml 啟動各分組的時間（每小時 :05、:35），
+GROUPS 的 cron 是 Claude Code 定時任務啟動各分組的時間（每小時 :05、:35），
 必須與 docs/app.js 的 GROUPS 一致（網站推算下次更新時間）。
 """
 from __future__ import annotations
