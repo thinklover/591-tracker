@@ -21,62 +21,50 @@
 
   const base = SUPABASE_URL.replace(/\/+$/, "");
 
-  // ---------- 登入（Supabase Auth，帳號由管理者在 Supabase Dashboard 建立） ----------
+  // ---------- 登入（帳號密碼存在資料庫的 app_users，見 supabase/schema.sql） ----------
   const AUTH_KEY = "591-session";
   let session = null;
   try { session = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch { /* 壞掉的資料當作未登入 */ }
-  let refreshing = null;
+  if (session && (!session.token || new Date(session.expires_at) < new Date())) session = null;
 
   class AuthError extends Error {}
 
-  const AUTH_MSG = {
-    invalid_credentials: "帳號或密碼錯誤", invalid_grant: "帳號或密碼錯誤",
-    email_not_confirmed: "此帳號尚未驗證 Email，請到 Supabase 將帳號設為已驗證",
-    over_request_rate_limit: "嘗試次數過多，請稍後再試", user_banned: "此帳號已停用",
+  const baseHeaders = () => {
+    const h = { apikey: SUPABASE_ANON_KEY };
+    if (SUPABASE_ANON_KEY.startsWith("eyJ")) h.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+    if (session) h["x-session"] = session.token;
+    return h;
   };
 
-  async function auth(grant, body) {
-    const res = await fetch(`${base}/auth/v1/token?grant_type=${grant}`, {
+  async function rpc(name, body = {}) {
+    const res = await fetch(`${base}/rest/v1/rpc/${name}`, {
       method: "POST",
-      headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+      headers: { ...baseHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const code = d.error_code || d.error || "";
-      const msg = AUTH_MSG[code] || (res.status === 429 ? AUTH_MSG.over_request_rate_limit : d.msg || d.error_description || `登入失敗（${res.status}）`);
-      throw res.status < 500 ? new AuthError(msg) : new Error(msg);
-    }
-    session = {
-      access_token: d.access_token, refresh_token: d.refresh_token,
-      expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600),
-      email: (d.user && d.user.email) || (session && session.email) || "",
-    };
-    localStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    if (!res.ok) throw new Error(`Supabase 回應 ${res.status}`);
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  async function signIn(username, password) {
+    const d = await rpc("login", { p_username: username, p_password: password });
+    if (!d || !d.token) throw new AuthError("帳號或密碼錯誤");
+    session = d;
+    localStorage.setItem(AUTH_KEY, JSON.stringify(d));
   }
 
   function signOut() {
-    const s = session;
-    session = null;
-    localStorage.removeItem(AUTH_KEY);
-    if (s) {
-      fetch(`${base}/auth/v1/logout`, { method: "POST", headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${s.access_token}` } })
-        .catch(() => {}).finally(() => location.reload());
-    } else location.reload();
+    const done = () => { session = null; localStorage.removeItem(AUTH_KEY); location.reload(); };
+    if (session) rpc("logout").catch(() => {}).finally(done);
+    else done();
   }
 
-  async function accessToken(force = false) {
-    if (!session || !session.refresh_token) throw new AuthError("請先登入");
-    if (force || session.expires_at - Date.now() / 1000 < 60) {
-      refreshing = refreshing || auth("refresh_token", { refresh_token: session.refresh_token }).finally(() => { refreshing = null; });
-      try {
-        await refreshing;
-      } catch (e) {
-        if (e instanceof AuthError) signOut(); // refresh token 失效，回到登入頁
-        throw e;
-      }
-    }
-    return session.access_token;
+  // 登入失效（過期、改密碼、被登出）時資料表會回傳空的，所以另外確認
+  async function checkSession() {
+    try {
+      if ((await rpc("session_ok")) === false) signOut();
+    } catch { /* 連線問題不登出 */ }
   }
 
   const form = $("filters");
@@ -98,16 +86,9 @@
     return a;
   };
 
-  async function api(path, params, extra = {}, retry = true) {
-    const token = await accessToken();
-    const res = await fetch(`${base}/rest/v1/${path}?${params}`, {
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, ...extra },
-    });
-    if (res.status === 401 && retry) {
-      await accessToken(true);
-      return api(path, params, extra, false);
-    }
-    if (res.status === 401) { signOut(); throw new AuthError("登入已過期，請重新登入"); }
+  async function api(path, params, extra = {}) {
+    if (!session) throw new AuthError("請先登入");
+    const res = await fetch(`${base}/rest/v1/${path}?${params}`, { headers: { ...baseHeaders(), ...extra } });
     if (!res.ok) throw new Error(`Supabase 回應 ${res.status}`);
     return { data: await res.json(), total: Number((res.headers.get("content-range") || "").split("/")[1]) };
   }
@@ -564,10 +545,12 @@
     $("login").hidden = true;
     $("app").hidden = false;
     $("account").hidden = false;
-    $("account-email").textContent = session.email;
+    $("account-email").textContent = session.username;
     setView(view);
+    checkSession();
     loadRun();
     setInterval(loadRun, 60000);
+    setInterval(checkSession, 5 * 60000);
     setInterval(showNext, 15000);
     loadSeed().then(() => select("rent"));
   }
@@ -579,7 +562,7 @@
     btn.disabled = true;
     $("login-error").hidden = true;
     try {
-      await auth("password", { email: f.email.value.trim(), password: f.password.value });
+      await signIn(f.username.value.trim(), f.password.value);
       f.password.value = "";
       start();
     } catch (err) {
@@ -590,10 +573,10 @@
     }
   });
 
-  if (session && session.refresh_token) start();
+  if (session) start();
   else {
     $("login").hidden = false;
     $("run-text").textContent = "請先登入";
-    $("login-form").email.focus();
+    $("login-form").username.focus();
   }
 })();

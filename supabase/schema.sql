@@ -83,17 +83,82 @@ create trigger listings_touch before insert or update on public.listings
 create or replace view public.listing_kinds with (security_invoker = true) as
   select distinct source, kind from public.listings where kind is not null;
 
--- 權限：網站需登入（Supabase Auth）才能讀取，未登入的 anon 什麼都讀不到；
--- 寫入只能用 service role（或資料庫擁有者）。請在 Supabase 關閉公開註冊，帳號由管理者在 Dashboard 建立。
+-- ---------- 網站登入（帳號密碼存在資料庫，密碼只存 bcrypt 雜湊） ----------
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.app_users (
+  username      text primary key,
+  password_hash text        not null,
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists public.app_sessions (
+  token      text        primary key,
+  username   text        not null references public.app_users (username) on delete cascade on update cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+
+-- 網站每次讀資料都帶 x-session 標頭，這裡確認它是有效的登入
+create or replace function public.session_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.app_sessions
+    where token = nullif(current_setting('request.headers', true), '')::json ->> 'x-session'
+      and expires_at > now()
+  )
+$$;
+
+create or replace function public.login(p_username text, p_password text) returns json
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  h text;
+  t text;
+  exp timestamptz := now() + interval '30 days';
+begin
+  select password_hash into h from public.app_users where username = lower(trim(p_username));
+  if h is null or extensions.crypt(p_password, h) <> h then
+    perform pg_sleep(1);  -- 減緩暴力猜密碼
+    return null;
+  end if;
+  delete from public.app_sessions where expires_at < now();
+  t := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into public.app_sessions (token, username, expires_at) values (t, lower(trim(p_username)), exp);
+  return json_build_object('token', t, 'username', lower(trim(p_username)), 'expires_at', exp);
+end $$;
+
+create or replace function public.logout() returns void
+language sql volatile security definer set search_path = '' as $$
+  delete from public.app_sessions
+  where token = nullif(current_setting('request.headers', true), '')::json ->> 'x-session'
+$$;
+
+revoke all on function public.session_ok(), public.login(text, text), public.logout() from public;
+grant execute on function public.session_ok(), public.login(text, text), public.logout() to anon, authenticated, service_role;
+
+-- 新增或改密碼（在 Supabase SQL Editor 執行）：select public.set_password('帳號', '密碼');
+create or replace function public.set_password(p_username text, p_password text) returns void
+language sql volatile security definer set search_path = '' as $$
+  insert into public.app_users (username, password_hash)
+  values (lower(trim(p_username)), extensions.crypt(p_password, extensions.gen_salt('bf', 10)))
+  on conflict (username) do update set password_hash = excluded.password_hash;
+  delete from public.app_sessions where username = lower(trim(p_username));
+$$;
+revoke all on function public.set_password(text, text) from public, anon, authenticated;
+
+-- ---------- 權限 ----------
+-- 讀取：必須帶有效的登入（x-session），否則什麼都讀不到；寫入只能用 service role（或資料庫擁有者）
 alter table public.listings         enable row level security;
 alter table public.scrape_runs      enable row level security;
 alter table public.listing_details  enable row level security;
 alter table public.listing_contacts enable row level security;
+alter table public.app_users        enable row level security;
+alter table public.app_sessions     enable row level security;
 
-revoke all on public.listings, public.scrape_runs, public.listing_kinds, public.listing_details, public.listing_contacts
-  from anon, authenticated;
+revoke all on public.listings, public.scrape_runs, public.listing_kinds, public.listing_details, public.listing_contacts,
+  public.app_users, public.app_sessions from anon, authenticated;
 grant select on public.listings, public.scrape_runs, public.listing_kinds, public.listing_details, public.listing_contacts
-  to authenticated;
+  to anon, authenticated;
 grant select, insert, update, delete on public.listings, public.scrape_runs, public.listing_details, public.listing_contacts
   to service_role;
 
@@ -103,7 +168,7 @@ begin
   foreach t in array array['listings', 'scrape_runs', 'listing_details', 'listing_contacts'] loop
     execute format('drop policy if exists "public read" on public.%I', t);
     execute format('drop policy if exists "signed-in read" on public.%I', t);
-    execute format('create policy "signed-in read" on public.%I for select to authenticated using (true)', t);
+    execute format('create policy "signed-in read" on public.%I for select to anon, authenticated using ((select public.session_ok()))', t);
   end loop;
 end $$;
 

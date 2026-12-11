@@ -38,10 +38,14 @@ repo → Settings → Secrets and variables → Actions：
 編輯 `docs/config.js`，填入 `SUPABASE_URL` 與 `SUPABASE_ANON_KEY`（anon key 是公開金鑰；RLS 只允許登入的使用者讀取），commit 並 push。
 
 ### 5. 建立登入帳號
-網站需登入才能看資料（資料表只開放給登入的使用者，公開金鑰本身讀不到任何東西）：
-1. Supabase Dashboard → Authentication → Sign In / Providers：關閉 **Allow new users to sign up**（避免外人自行註冊）。
-2. Authentication → Users → **Add user** → Create new user，填 Email 與密碼，勾選 **Auto Confirm User**。
-3. 要給別人看就再新增一個帳號；要停用就刪除該帳號。
+網站需登入才能看資料。帳號存在資料庫的 `app_users`（密碼只存 bcrypt 雜湊），未登入時資料表什麼都讀不到。
+在 Supabase Dashboard → SQL Editor 執行（之後也可用同一行改密碼，改完會登出所有裝置）：
+
+```sql
+select public.set_password('帳號', '密碼');
+```
+
+刪除帳號：`delete from public.app_users where username = '帳號';`。登入有效期 30 天。
 
 ### 6. 啟用 GitHub Pages
 Settings → Pages → Deploy from a branch → `main` / `/docs`。

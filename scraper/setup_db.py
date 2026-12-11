@@ -22,7 +22,7 @@ def main() -> int:
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
 
     ok = True
-    for t in ("listings", "scrape_runs"):
+    for t in ("listings", "scrape_runs", "listing_details", "listing_contacts"):
         rls = conn.execute("select relrowsecurity from pg_class where oid=%s::regclass", (f"public.{t}",)).fetchone()[0]
         privs = {p: conn.execute("select has_table_privilege('anon', %s, %s)", (f"public.{t}", p)).fetchone()[0]
                  for p in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")}
@@ -51,6 +51,21 @@ def main() -> int:
             print("anon 寫入測試：失敗（竟然可寫）")
         except psycopg.errors.InsufficientPrivilege:
             print("anon 寫入測試：已正確拒絕")
+        # 沒有登入（x-session）時 anon 什麼都讀不到；帳號與登入資料表完全不能碰
+        leaked = [t for t in ("listings", "scrape_runs", "listing_details", "listing_contacts")
+                  if conn.execute(f"select count(*) from public.{t}").fetchone()[0]]
+        print("未登入讀取測試：", "通過（讀不到資料）" if not leaked else f"失敗，讀得到 {leaked}")
+        ok &= not leaked
+        for t in ("app_users", "app_sessions"):
+            try:
+                with conn.transaction():
+                    conn.execute(f"select 1 from public.{t}")
+                ok = False
+                print(f"{t} 測試：失敗（anon 可讀）")
+            except psycopg.errors.InsufficientPrivilege:
+                print(f"{t} 測試：anon 已正確拒絕")
+    users = conn.execute("select count(*) from public.app_users").fetchone()[0]
+    print(f"網站帳號數：{users}" + ("（尚未建立帳號，請見 README）" if not users else ""))
     return 0 if ok else 1
 
 
