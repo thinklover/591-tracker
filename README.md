@@ -17,7 +17,6 @@ repo → Settings → Secrets and variables → Actions：
 
 | Secret | 用途 |
 | --- | --- |
-| `SCRAPLING_MCP_TOKEN` | Scrapling MCP 伺服器的 token（選填：在 Actions 直接抓被擋時才會用到） |
 | `SUPABASE_URL` | Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | 以 REST API 寫入（方式 A） |
 | `SUPABASE_DB_URL` | Postgres 連線字串（方式 B，也供 `setup-db` 使用） |
@@ -63,11 +62,8 @@ python -m unittest discover tests
 ```
 
 需 Python 3.11+。
-抓取方式用環境變數 `FETCH_MODE` 設定（Actions 手動執行時也可選）：
-- `auto`（預設）：直接在這台機器用 Scrapling 抓；被擋或失敗就改用 Scrapling MCP 伺服器（需 `SCRAPLING_MCP_TOKEN`），連續失敗 3 次後該次執行都改走 MCP。
-- `local`：只在這台機器抓。`mcp`：只用 MCP 伺服器。
-
-每次執行的 log 最後會印出「[抓取] 本機 N 次、MCP N 次」，也會記錄在 `scrape_runs.counts.fetch`。
+在 GitHub Actions 上直接用 [Scrapling](https://github.com/D4Vinci/Scrapling)（模擬 Chrome 的 HTTP 請求）抓 591，不需要另外架伺服器。
+每次執行的 log 最後會印出「[抓取] 成功 N 次、失敗 N 次」，也會記錄在 `scrape_runs.counts.fetch`。
 頁數也可用環境變數 `PAGES` 設定，預設 `auto`：一頁一頁往下抓，直到該頁最後一筆的「N 分鐘內更新」早於上次成功執行（再多抓 10 分鐘緩衝），最多 15 頁。dry run 時往回抓 70 分鐘。
 
 ## 運作說明

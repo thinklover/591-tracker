@@ -1,67 +1,54 @@
+import sys
+import types
 import unittest
-
-from scraper.fetch import LOCAL_GIVE_UP, HybridClient
-from scraper.mcp_client import MCPError
+from unittest import mock
 
 
-class Fake:
-    def __init__(self, results):
-        self.results, self.calls = list(results), []
-
-    def fetch_html(self, url):
-        self.calls.append(url)
-        r = self.results.pop(0) if self.results else "<html>__NUXT__</html>"
-        if isinstance(r, Exception):
-            raise r
-        return r
+class Page:
+    def __init__(self, status, body):
+        self.status, self.body = status, body
 
 
-class HybridTest(unittest.TestCase):
-    def test_local_success_skips_mcp(self):
-        local, mcp = Fake([]), Fake([])
-        c = HybridClient("auto", local, mcp)
-        c.fetch_html("u1")
-        c.fetch_html("u2")
-        self.assertEqual((len(local.calls), len(mcp.calls)), (2, 0))
-        self.assertEqual(c.stats, {"local": 2, "mcp": 0, "local_failed": 0})
+def client_with(result):
+    """建立 Client，Fetcher.get 回傳（或拋出）result；不需要真的安裝 scrapling。"""
+    fetcher = mock.Mock()
+    if isinstance(result, Exception):
+        fetcher.get.side_effect = result
+    else:
+        fetcher.get.return_value = result
+    mod = types.ModuleType("scrapling.fetchers")
+    mod.Fetcher = fetcher
+    with mock.patch.dict(sys.modules, {"scrapling": types.ModuleType("scrapling"), "scrapling.fetchers": mod}):
+        from scraper.fetch import Client
+        return Client(), fetcher
 
-    def test_fallback_then_give_up_on_local(self):
-        local = Fake([MCPError("blocked")] * 10)
-        mcp = Fake([])
-        c = HybridClient("auto", local, mcp)
-        for i in range(LOCAL_GIVE_UP + 3):
-            self.assertIn("__NUXT__", c.fetch_html(f"u{i}"))
-        self.assertEqual(len(local.calls), LOCAL_GIVE_UP)  # 之後不再試本機
-        self.assertEqual(len(mcp.calls), LOCAL_GIVE_UP + 3)
-        self.assertEqual(c.stats["local_failed"], LOCAL_GIVE_UP)
-        self.assertEqual(c.last_local_error, "blocked")
 
-    def test_keeps_local_after_it_worked_once(self):
-        local = Fake(["ok __NUXT__"] + [MCPError("timeout")] * 5)
-        mcp = Fake([])
-        c = HybridClient("auto", local, mcp)
-        for i in range(6):
-            c.fetch_html(f"u{i}")
-        self.assertEqual(len(local.calls), 6)  # 曾成功過就不放棄，個別失敗才改走 MCP
-        self.assertEqual(len(mcp.calls), 5)
+class FetchTest(unittest.TestCase):
+    def test_ok(self):
+        c, f = client_with(Page(200, "<script>window.__NUXT__=1</script>".encode()))
+        self.assertIn("__NUXT__", c.fetch_html("https://x"))
+        self.assertEqual(c.stats, {"ok": 1, "failed": 0})
+        self.assertEqual(f.get.call_args.kwargs["impersonate"], "chrome")
 
-    def test_404_is_final(self):
-        local, mcp = Fake([MCPError("https://x 回應狀態 404")]), Fake([])
-        c = HybridClient("auto", local, mcp)
-        with self.assertRaisesRegex(MCPError, "404"):
+    def test_status_error_keeps_format(self):
+        from scraper.fetch import FetchError
+        c, _ = client_with(Page(404, b""))
+        with self.assertRaisesRegex(FetchError, r"https://x 回應狀態 404"):
             c.fetch_html("https://x")
-        self.assertEqual(mcp.calls, [])
+        self.assertEqual(c.stats, {"ok": 0, "failed": 1})
 
-    def test_local_only_raises(self):
-        c = HybridClient("local", Fake([MCPError("blocked")]), None)
-        with self.assertRaises(MCPError):
-            c.fetch_html("u")
+    def test_blocked_page(self):
+        from scraper.fetch import FetchError
+        c, _ = client_with(Page(200, b"<html>captcha</html>"))
+        with self.assertRaisesRegex(FetchError, "可能被 591 擋下"):
+            c.fetch_html("https://x")
 
-    def test_mcp_only(self):
-        mcp = Fake([])
-        c = HybridClient("mcp", None, mcp)
-        c.fetch_html("u")
-        self.assertEqual(c.stats["mcp"], 1)
+    def test_network_error(self):
+        from scraper.fetch import FetchError
+        c, _ = client_with(ConnectionError("reset"))
+        with self.assertRaisesRegex(FetchError, "ConnectionError"):
+            c.fetch_html("https://x")
+        self.assertIn("reset", c.last_error)
 
 
 if __name__ == "__main__":

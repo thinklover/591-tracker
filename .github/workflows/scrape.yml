@@ -9,11 +9,6 @@ on:
         description: 每個來源要抓的頁數（auto＝抓到上次執行之前的物件就停）
         required: false
         default: "auto"
-      fetch_mode:
-        description: 抓取方式（auto＝先在 Actions 直接抓，被擋才用 Scrapling 伺服器）
-        type: choice
-        options: [auto, local, mcp]
-        default: auto
 
 permissions:
   contents: read
@@ -36,9 +31,7 @@ jobs:
       - run: python -m scraper
         env:
           PAGES: ${{ inputs.pages || 'auto' }}
-          FETCH_MODE: ${{ inputs.fetch_mode || 'auto' }}
           SCRAPE_TRIGGER: ${{ github.event_name }}
-          SCRAPLING_MCP_TOKEN: ${{ secrets.SCRAPLING_MCP_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
