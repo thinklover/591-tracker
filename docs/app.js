@@ -6,7 +6,20 @@
   const EXPORT_MAX = 10000;
   const EXPORT_BATCH = 200; // 含完整詳情，每批不要太大
   const DAY = 24 * 60 * 60 * 1000;
-  const SOURCES = { rent: { name: "租屋" }, business: { name: "商用" } };
+  // list 與 params 須與 scraper/listings.py 的 SOURCES、SORT_LATEST 一致（爬蟲實際抓的網址）
+  const SOURCES = {
+    rent: { name: "租屋", list: "https://rent.591.com.tw/list", params: {} },
+    business: { name: "商用", list: "https://business.591.com.tw/list", params: { type: 1, kind: 5 } },
+  };
+  const SORT_LATEST = "posttime_desc";
+  const previewUrl = (s, r) =>
+    `${SOURCES[s].list}?${new URLSearchParams({ ...SOURCES[s].params, region: r, sort: SORT_LATEST })}`;
+  function showPreviewUrl() {
+    if (!source || !region) return;
+    const a = $("preview-url");
+    a.href = a.textContent = previewUrl(source, region);
+    a.title = `${REGIONS[region]}・${SOURCES[source].name}：爬蟲抓的 591 列表（第 1 頁）`;
+  }
   // 與 scraper/regions.py 一致（tests/test_regions.py 會檢查）
   const REGIONS = {
     1: "台北市", 2: "基隆市", 3: "新北市", 4: "新竹市", 5: "新竹縣", 6: "桃園市", 7: "苗栗縣",
@@ -592,6 +605,7 @@
   // ---------- 切換 ----------
   function select(s, reload = true) {
     source = s;
+    showPreviewUrl();
     document.querySelectorAll("[role=tab]").forEach((t) => {
       const on = t.dataset.source === s;
       t.setAttribute("aria-selected", on);
@@ -613,6 +627,7 @@
     region = r;
     localStorage.setItem("region", r);
     $("region").value = String(r);
+    showPreviewUrl();
     $("sub").textContent = `${REGIONS[r]}・${everyText(groupOf(r).cron)}自動更新`;
     refreshOptions();
     loadRun();
