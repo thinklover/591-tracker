@@ -39,3 +39,15 @@ class RegionsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_frontend_preview_url_matches_scraper():
+    """網站的預覽網址要和爬蟲實際抓的網址一致。"""
+    from urllib.parse import urlencode
+    from scraper.listings import SORT_LATEST, SOURCES
+    js = (ROOT / "docs/app.js").read_text(encoding="utf-8")
+    assert f'SORT_LATEST = "{SORT_LATEST}"' in js
+    for s, (base, params) in SOURCES.items():
+        assert f'list: "{base}"' in js
+        js_params = "{}" if not params else "{ " + ", ".join(f"{k}: {v}" for k, v in params.items()) + " }"
+        assert f"params: {js_params}" in js, s
