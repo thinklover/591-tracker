@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api -X POST repos/thinklover/591-tracker/actions/workflows/scrape.yml/dispatches*)"
+    ]
+  }
+}
