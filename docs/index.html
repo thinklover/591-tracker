@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <!-- 修改 css/js 後請更新 ?v=，避免瀏覽器混用新舊快取 -->
-<link rel="stylesheet" href="style.css?v=20261213b">
+<link rel="stylesheet" href="style.css?v=20261213c">
 </head>
 <body>
 <header class="topbar">
@@ -174,9 +174,10 @@
         <div class="nf-grid">
           <label class="wide">收件人（一行一個，或用逗號分隔）<textarea name="recipients" rows="3" spellcheck="false" placeholder="a@example.com"></textarea></label>
           <label class="wide">寄件地址（網域需先在 Resend 驗證）<input name="sender" spellcheck="false" placeholder="591 通知 &lt;notify@你的網域&gt;"></label>
-          <label class="wide">Resend API 金鑰<input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+          <label class="wide">Resend API 金鑰<span class="key-row"><input name="key" type="password" autocomplete="new-password" spellcheck="false"><button class="btn" type="button" id="nf-test-btn">寄測試信</button></span></label>
         </div>
         <p class="muted small" id="nf-key-state"></p>
+        <p id="nf-test" class="muted small"></p>
       </fieldset>
 
       <fieldset>
@@ -206,10 +207,8 @@
 
       <div class="nf-actions">
         <button class="btn primary" type="submit">儲存</button>
-        <button class="btn" type="button" id="nf-test-btn">寄測試信</button>
         <span id="nf-msg" class="muted small" role="status"></span>
       </div>
-      <p id="nf-test" class="muted small"></p>
     </form>
   </section>
 </main>
@@ -217,9 +216,9 @@
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<script src="config.js?v=20261213b"></script>
-<script src="xlsx.js?v=20261213b"></script>
-<script src="app.js?v=20261213b"></script>
-<script src="notify.js?v=20261213b"></script>
+<script src="config.js?v=20261213c"></script>
+<script src="xlsx.js?v=20261213c"></script>
+<script src="app.js?v=20261213c"></script>
+<script src="notify.js?v=20261213c"></script>
 </body>
 </html>

@@ -229,3 +229,5 @@ td .err{color:var(--bad);font-size:.76rem;margin-top:3px;max-width:240px;white-s
   .nav{padding:0 14px}
   .nf-row{grid-template-columns:1fr}
 }
+.key-row{display:flex;gap:8px;align-items:center}.key-row input{flex:1}
+#nf-test:empty{display:none}
