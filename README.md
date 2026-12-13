@@ -71,7 +71,7 @@ python -m unittest discover tests
 
 GitHub 內建的 schedule 一直沒有觸發，所以已從 scrape.yml 拿掉。改由一台 Linux 的 cron 執行 [`scripts/591-trigger.sh`](scripts/591-trigger.sh)，每小時 :05、:35 用 workflow_dispatch 啟動 8 個分組；每個分組各自在一台 GitHub 機器上跑。
 
-- 腳本不含 token（repo 是公開的）。token 放在那台 Linux 的 `~/.config/591-tracker/token`（權限 600），或用環境變數 `GITHUB_TOKEN`。
+- 腳本不含 token（repo 是公開的），從環境變數 `GITHUB_TOKEN` 讀取。
 - token 用 fine-grained token：只選這個 repo，Actions 權限設 Read and write。
 - crontab：`5,35 * * * * $HOME/591-trigger.sh >> $HOME/591-trigger.log 2>&1`
 - 要停用：`crontab -e` 刪掉那一行。
