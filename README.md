@@ -1,8 +1,8 @@
-# 591-tracker
+# object-tracker
 
 自動抓取 591 全台各縣市「租屋」與「商用店面」的最新物件，存進 Supabase，並以靜態網站瀏覽。執行時完全不使用 AI。
 
-- 網站：<https://thinklover.github.io/591-tracker/>
+- 網站：<https://thinklover.github.io/object-tracker/>
 - 爬蟲：`scraper/`（Python，GitHub Actions 依縣市分組定時執行）
 - 資料庫：`supabase/schema.sql`
 - 網站：`docs/`（GitHub Pages，免 build）

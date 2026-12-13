@@ -1,4 +1,4 @@
--- 591-tracker 資料表。可重複執行，不會刪除既有資料。
+-- object-tracker 資料表。可重複執行，不會刪除既有資料。
 
 create table if not exists public.listings (
   source        text        not null check (source in ('rent', 'business')),
