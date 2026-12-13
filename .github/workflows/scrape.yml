@@ -5,6 +5,7 @@ run-name: "爬蟲｜${{ inputs.group == 'taipei' && '台北市' || inputs.group 
 # 兩個工作，在不同機器上跑：
 #   listings：抓列表（新物件、價格變動）
 #   details ：列表抓完後，把這個分組還沒有詳情的物件抓完，也重抓之前解析失敗的；時間到就停，下次接著抓
+#             接著比對通知條件；最後一個跑完的分組負責寄 Email（scraper/notify.py）
 
 on:
   workflow_dispatch:
@@ -25,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  actions: read  # 寄通知前查還有沒有別的分組在跑
 
 # 同一分組不會同時跑兩次；不同分組可同時跑
 concurrency:
@@ -73,3 +75,8 @@ jobs:
       - run: python -m scraper
         env:
           DETAILS_ONLY_MINUTES: ${{ inputs.detail_minutes || '20' }}
+      - name: 比對通知條件、寄 Email
+        if: success() || failure()
+        run: python -m scraper.notify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

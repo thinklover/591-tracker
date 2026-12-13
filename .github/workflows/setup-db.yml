@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       reset:
-        description: 要清除所有爬到的資料（物件、詳情、聯絡資料、執行紀錄）請輸入 DELETE；登入帳號不受影響。留空只套用 schema
+        description: 要清除所有爬到的資料（物件、詳情、聯絡資料、符合通知、執行紀錄）請輸入 DELETE；登入帳號與通知設定不受影響。留空只套用 schema
         required: false
         default: ""
 
