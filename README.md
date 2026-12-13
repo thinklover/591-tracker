@@ -69,11 +69,12 @@ python -m unittest discover tests
 ## 縣市與排程分組
 縣市代碼與分組定義在 `scraper/regions.py`，網站在 `docs/app.js`，兩者必須一致（`tests/test_regions.py` 會檢查）。
 
-GitHub 內建的 schedule 一直沒有觸發，所以已從 scrape.yml 拿掉。改由 Claude Code 的兩個定時任務（:05 與 :35），叫醒一個專門的 Claude Code 工作階段，用 workflow_dispatch 啟動各分組。
+GitHub 內建的 schedule 一直沒有觸發，所以已從 scrape.yml 拿掉。改由一台 Linux 的 cron 執行 [`scripts/591-trigger.sh`](scripts/591-trigger.sh)，每小時 :05、:35 用 workflow_dispatch 啟動 8 個分組；每個分組各自在一台 GitHub 機器上跑。
 
-- 這個工作階段有這個 repo 的權限，用 Haiku 模型，每次約 US$0.01。
-- 每個分組各自在一台 GitHub 機器上跑。
-- 要暫停或修改：到 claude.ai/code 的定時任務（Scheduled tasks）頁面停用即可。
+- 腳本不含 token（repo 是公開的）。token 放在那台 Linux 的 `~/.config/591-tracker/token`（權限 600），或用環境變數 `GITHUB_TOKEN`。
+- token 用 fine-grained token：只選這個 repo，Actions 權限設 Read and write。
+- crontab：`5,35 * * * * $HOME/591-trigger.sh >> $HOME/591-trigger.log 2>&1`
+- 要停用：`crontab -e` 刪掉那一行。
 
 時間為台灣時間：
 

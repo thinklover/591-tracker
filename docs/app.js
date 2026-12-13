@@ -27,7 +27,7 @@
     17: "高雄市", 19: "屏東縣", 21: "宜蘭縣", 22: "台東縣", 23: "花蓮縣", 24: "澎湖縣", 25: "金門縣",
     26: "連江縣",
   };
-  // 排程分組；cron 為 UTC，與 scraper/regions.py 一致（Claude Code 定時任務啟動各分組的時間）
+  // 排程分組；cron 為 UTC，與 scraper/regions.py 一致（scripts/591-trigger.sh（Linux cron）啟動各分組的時間）
   const GROUPS = {
     "taipei": { name: "台北市", cron: "5,35 * * * *", regions: [1] },
     "new-taipei": { name: "新北市", cron: "5,35 * * * *", regions: [3] },
