@@ -242,8 +242,20 @@
       fill(s);
       $("nf-msg").textContent = "";
     } catch (e) {
-      $("nf-msg").textContent = `讀取設定失敗：${errText(e)}`;
+      // 讀不到設定時選項照樣列出，並說明原因（多半是還沒執行 setup-db 建立通知用的資料表）
+      kindRows = await A.api("listing_kinds", new URLSearchParams({ select: "source,kind", order: "kind" }))
+        .then((r) => r.data).catch(() => kindRows);
+      fill({ filters: {} });
+      const missing = /404/.test(errText(e));
+      const msg = missing
+        ? "資料庫還沒有通知用的資料表：請到 GitHub → Actions → setup-db → Run workflow（reset 欄留空）執行一次，完成後重新整理這頁。"
+        : `讀取設定失敗：${errText(e)}`;
+      $("nf-msg").textContent = msg;
+      $("nf-error").textContent = msg;
+      $("nf-error").hidden = false;
+      return;
     }
+    $("nf-error").hidden = true;
   }
 
   $("nf-regions").addEventListener("change", () => renderDistricts(checked($("nf-districts"))));
@@ -267,7 +279,9 @@
       fill(saved);
       $("nf-msg").textContent = `已儲存（${A.fmtTime(new Date())}）`;
     } catch (err) {
-      $("nf-msg").textContent = `儲存失敗：${errText(err)}`;
+      $("nf-msg").textContent = /404/.test(errText(err))
+        ? "儲存失敗：資料庫還沒有通知用的資料表，請先到 GitHub Actions 執行 setup-db（reset 欄留空）"
+        : `儲存失敗：${errText(err)}`;
     } finally {
       btn.disabled = false;
     }

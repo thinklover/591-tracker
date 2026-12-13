@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <!-- 修改 css/js 後請更新 ?v=，避免瀏覽器混用新舊快取 -->
-<link rel="stylesheet" href="style.css?v=20261213a">
+<link rel="stylesheet" href="style.css?v=20261213b">
 </head>
 <body>
 <header class="topbar">
@@ -165,6 +165,7 @@
         <h2 class="page-title">通知設定</h2>
         <label class="check big"><input type="checkbox" name="enabled"> 啟用 Email 通知</label>
       </div>
+      <p id="nf-error" class="notice" role="alert" hidden></p>
       <p class="muted small">每輪爬蟲（詳情）全部跑完後，把這輪新出現、符合下面條件的物件合併成一封信，寄給所有收件人；沒有符合的就不寄。
         改條件或重新啟用後，只看之後才出現的物件，不會補寄。</p>
 
@@ -216,9 +217,9 @@
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<script src="config.js?v=20261213a"></script>
-<script src="xlsx.js?v=20261213a"></script>
-<script src="app.js?v=20261213a"></script>
-<script src="notify.js?v=20261213a"></script>
+<script src="config.js?v=20261213b"></script>
+<script src="xlsx.js?v=20261213b"></script>
+<script src="app.js?v=20261213b"></script>
+<script src="notify.js?v=20261213b"></script>
 </body>
 </html>
