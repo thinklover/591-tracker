@@ -502,7 +502,7 @@
     $("detail-body").replaceChildren(el("p", "muted", "讀取中…"));
     if (!dlg.open) dlg.showModal();
     try {
-      const p = new URLSearchParams({ select: DETAIL_FIELDS, source: `eq.${source}`, listing_id: `eq.${r.listing_id}` });
+      const p = new URLSearchParams({ select: DETAIL_FIELDS, source: `eq.${r.source || source}`, listing_id: `eq.${r.listing_id}` });
       const { data } = await api("listings", p);
       if (my !== detailSeq) return;
       const x = data[0] || r;
@@ -647,10 +647,14 @@
   $("empty-reset").addEventListener("click", () => form.reset());
   $("more").addEventListener("click", () => load(false));
 
+  // 通知設定、符合通知頁（docs/notify.js）共用
+  window.APP = { api, rpc, el, link, tel, who, phones, money, unit, ping, fmtTime, fullTime, openDetail, REGIONS, SOURCES };
+
   function start() {
     $("login").hidden = true;
     $("app").hidden = false;
     $("account").hidden = false;
+    $("nav").hidden = false;
     $("account-email").textContent = session.username;
     setView(view);
     checkSession();
@@ -660,6 +664,7 @@
     setInterval(showNext, 15000);
     select("rent", false);
     selectRegion(region);
+    window.dispatchEvent(new Event("app-start"));
   }
 
   $("logout").addEventListener("click", signOut);

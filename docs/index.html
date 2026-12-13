@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <!-- 修改 css/js 後請更新 ?v=，避免瀏覽器混用新舊快取 -->
-<link rel="stylesheet" href="style.css?v=20261212a">
+<link rel="stylesheet" href="style.css?v=20261213a">
 </head>
 <body>
 <header class="topbar">
@@ -42,6 +42,11 @@
       </div>
     </div>
   </div>
+  <nav id="nav" class="nav" aria-label="頁面" hidden>
+    <a href="#" data-page="list">物件列表</a>
+    <a href="#matches" data-page="matches">符合通知</a>
+    <a href="#settings" data-page="settings">通知設定</a>
+  </nav>
 </header>
 
 <main>
@@ -131,13 +136,89 @@
       <button id="more" class="btn more" type="button" hidden>載入更多</button>
     </section>
   </div>
+
+  <section id="page-matches" class="page" hidden>
+    <div class="toolbar">
+      <h2 class="page-title">符合通知</h2>
+      <div class="toolbar-end">
+        <label class="inline-label">寄送狀態<select id="nm-status">
+          <option value="">全部</option><option value="pending">待寄送</option>
+          <option value="sent">已寄送</option><option value="failed">寄送失敗</option>
+        </select></label>
+        <button id="nm-retry-all" class="btn" type="button" hidden>失敗的全部重新寄送</button>
+      </div>
+    </div>
+    <p id="nm-count" class="count" role="status"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>符合時間</th><th>縣市</th><th>物件</th><th class="r">租金</th><th>類型</th><th class="r">坪數</th><th>刊登者</th><th>寄送狀態</th></tr></thead>
+        <tbody id="nm-rows"></tbody>
+      </table>
+    </div>
+    <div id="nm-empty" class="empty" hidden><p>還沒有符合條件的物件</p><a class="btn" href="#settings">設定通知條件</a></div>
+    <button id="nm-more" class="btn more" type="button" hidden>載入更多</button>
+  </section>
+
+  <section id="page-settings" class="page" hidden>
+    <form id="nf" class="panel nform" autocomplete="off">
+      <div class="nf-head">
+        <h2 class="page-title">通知設定</h2>
+        <label class="check big"><input type="checkbox" name="enabled"> 啟用 Email 通知</label>
+      </div>
+      <p class="muted small">每輪爬蟲（詳情）全部跑完後，把這輪新出現、符合下面條件的物件合併成一封信，寄給所有收件人；沒有符合的就不寄。
+        改條件或重新啟用後，只看之後才出現的物件，不會補寄。</p>
+
+      <fieldset>
+        <legend>收件與寄件</legend>
+        <div class="nf-grid">
+          <label class="wide">收件人（一行一個，或用逗號分隔）<textarea name="recipients" rows="3" spellcheck="false" placeholder="a@example.com"></textarea></label>
+          <label class="wide">寄件地址（網域需先在 Resend 驗證）<input name="sender" spellcheck="false" placeholder="591 通知 &lt;notify@你的網域&gt;"></label>
+          <label class="wide">Resend API 金鑰<input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+        </div>
+        <p class="muted small" id="nf-key-state"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>條件</legend>
+        <p class="muted small">沒填的不限。不同條件都要符合；同一條件選多個時，符合其中一個就算。</p>
+        <div class="nf-row"><span class="nf-label">1. 縣市</span><div id="nf-regions" class="checks"></div></div>
+        <div class="nf-row"><span class="nf-label">2. 租屋／商用</span>
+          <div class="checks"><label class="check"><input type="radio" name="source" value=""> 不限</label>
+            <label class="check"><input type="radio" name="source" value="rent"> 租屋</label>
+            <label class="check"><input type="radio" name="source" value="business"> 商用</label></div></div>
+        <div class="nf-row"><span class="nf-label">3. 類型</span><div id="nf-kinds" class="checks"></div></div>
+        <div class="nf-row"><span class="nf-label">4. 行政區</span><div id="nf-districts" class="checks"></div></div>
+        <div class="nf-grid">
+          <label>5. 租金（元）<span class="range"><input name="price_min" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金"><i>–</i><input name="price_max" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
+          <label>6. 坪數<span class="range"><input name="area_min" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數"><i>–</i><input name="area_max" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
+          <label>7. 包含關鍵字（標題或地址，逗號分隔）<input name="keywords" placeholder="捷運, 一樓"></label>
+          <label>8. 排除關鍵字（逗號分隔）<input name="exclude" placeholder="頂加, 地下室"></label>
+        </div>
+        <div class="nf-row"><span class="nf-label">9. 刊登者身分</span>
+          <div class="checks" id="nf-roles"><label class="check"><input type="checkbox" value="屋主"> 屋主</label>
+            <label class="check"><input type="checkbox" value="代理人"> 代理人</label>
+            <label class="check"><input type="checkbox" value="仲介"> 仲介</label></div></div>
+        <div class="nf-row"><span class="nf-label">10. 服務費</span>
+          <div class="checks"><label class="check"><input type="checkbox" name="no_service_fee"> 只要不收服務費</label></div></div>
+        <p class="muted small">9、10 要等詳情抓到才能判斷；新物件超過 1 小時還沒抓到詳情時，不看這兩項。</p>
+      </fieldset>
+
+      <div class="nf-actions">
+        <button class="btn primary" type="submit">儲存</button>
+        <button class="btn" type="button" id="nf-test-btn">寄測試信</button>
+        <span id="nf-msg" class="muted small" role="status"></span>
+      </div>
+      <p id="nf-test" class="muted small"></p>
+    </form>
+  </section>
 </main>
 <dialog id="detail" class="detail" aria-label="物件詳情">
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<script src="config.js?v=20261212a"></script>
-<script src="xlsx.js?v=20261212a"></script>
-<script src="app.js?v=20261212a"></script>
+<script src="config.js?v=20261213a"></script>
+<script src="xlsx.js?v=20261213a"></script>
+<script src="app.js?v=20261213a"></script>
+<script src="notify.js?v=20261213a"></script>
 </body>
 </html>

@@ -27,8 +27,8 @@ def main() -> int:
     if reset == "DELETE":
         n = conn.execute("select count(*) from public.listings").fetchone()[0]
         conn.execute("truncate public.listings, public.listing_details, public.listing_contacts, "
-                     "public.scrape_runs restart identity")
-        print(f"已清除資料：物件 {n} 筆，以及所有詳情、聯絡資料與執行紀錄（登入帳號保留）")
+                     "public.notify_matches, public.notify_finished, public.scrape_runs restart identity")
+        print(f"已清除資料：物件 {n} 筆，以及所有詳情、聯絡資料、符合通知與執行紀錄（登入帳號與通知設定保留）")
     elif reset:
         print(f"::error::RESET_DATA 必須是 DELETE 才會清除，收到 {reset!r}，未清除任何資料")
         return 1
@@ -64,11 +64,11 @@ def main() -> int:
         except psycopg.errors.InsufficientPrivilege:
             print("anon 寫入測試：已正確拒絕")
         # 沒有登入（x-session）時 anon 什麼都讀不到；帳號與登入資料表完全不能碰
-        leaked = [t for t in ("listings", "scrape_runs", "listing_details", "listing_contacts")
+        leaked = [t for t in ("listings", "scrape_runs", "listing_details", "listing_contacts", "notify_matches")
                   if conn.execute(f"select count(*) from public.{t}").fetchone()[0]]
         print("未登入讀取測試：", "通過（讀不到資料）" if not leaked else f"失敗，讀得到 {leaked}")
         ok &= not leaked
-        for t in ("app_users", "app_sessions"):
+        for t in ("app_users", "app_sessions", "notify_settings", "notify_secrets", "notify_finished"):
             try:
                 with conn.transaction():
                     conn.execute(f"select 1 from public.{t}")

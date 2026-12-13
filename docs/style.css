@@ -194,3 +194,38 @@ td.who-cell{min-width:120px;white-space:nowrap}
   form{grid-template-columns:minmax(200px,1.8fr) 1fr 1fr 1.35fr 1.35fr 1fr auto}
   .wide{grid-column:auto}
 }
+
+/* ---------- 頁面切換、通知 ---------- */
+.nav{max-width:1280px;margin:auto;padding:0 20px;display:flex;gap:4px;overflow-x:auto}
+.nav a{padding:8px 14px 10px;text-decoration:none;color:var(--mute);font-weight:600;font-size:.9rem;border-bottom:2px solid transparent;white-space:nowrap}
+.nav a:hover{color:var(--fg)}
+.nav a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent)}
+.page-title{margin:0;font-size:1.15rem}
+.inline-label{display:flex;align-items:center;gap:8px;white-space:nowrap}.inline-label select{width:auto}
+form.nform{display:block;max-width:960px}
+.nform fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 16px 14px;margin:14px 0 0}
+.nform legend{font-weight:700;padding:0 6px}
+.nf-head{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+.nf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:10px}
+.nf-grid .wide{grid-column:1/-1}
+.nf-row{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;align-items:start;padding:10px 0;border-bottom:1px dashed var(--line)}
+.nf-label{font-size:.85rem;font-weight:600;padding-top:4px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 8px}
+.checks .muted{font-size:.82rem;padding-top:4px}
+.check{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;color:var(--fg);font-weight:400;padding:3px 10px;border:1px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card)}
+.check input{width:auto;min-height:0;margin:0;accent-color:var(--accent)}
+.check:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.check.big{font-size:.95rem;font-weight:600;padding:6px 14px}
+.checks h5{flex-basis:100%;margin:6px 0 0;font-size:.78rem;color:var(--faint)}
+textarea{width:100%;font:inherit;font-size:16px;color:var(--fg);padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+.nf-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.state{display:inline-block;font-size:.78rem;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.state.pending{background:color-mix(in srgb,var(--busy) 15%,transparent);color:var(--busy)}
+.state.sent{background:var(--new-soft);color:var(--new)}
+.state.failed{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+td .err{color:var(--bad);font-size:.76rem;margin-top:3px;max-width:240px;white-space:normal}
+@media(max-width:760px){
+  .nav{padding:0 14px}
+  .nf-row{grid-template-columns:1fr}
+}

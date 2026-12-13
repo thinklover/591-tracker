@@ -187,4 +187,120 @@ begin
   end loop;
 end $$;
 
+-- ---------- Email 通知（條件、收件人、寄送狀態；見 scraper/notify.py） ----------
+-- 全站只有一組設定（id = 1）
+create table if not exists public.notify_settings (
+  id                int primary key default 1 check (id = 1),
+  enabled           boolean     not null default false,
+  recipients        text[]      not null default '{}',
+  sender            text,
+  filters           jsonb       not null default '{}',
+  active_since      timestamptz not null default now(),  -- 只比對這個時間之後才第一次出現的物件
+  test_requested_at timestamptz,
+  test_done_at      timestamptz,
+  test_result       text,
+  updated_at        timestamptz not null default now()
+);
+insert into public.notify_settings (id) values (1) on conflict do nothing;
+
+-- Resend 金鑰：網站只能寫入（notify_set_key），任何網站角色都讀不到，只有爬蟲的資料庫連線讀得到
+create table if not exists public.notify_secrets (
+  id         int primary key default 1 check (id = 1),
+  resend_key text,
+  updated_at timestamptz not null default now()
+);
+
+-- 符合條件的物件與寄送狀態：pending 待寄送、sent 已寄送、failed 連續失敗 3 次
+create table if not exists public.notify_matches (
+  source     text        not null,
+  listing_id bigint      not null,
+  matched_at timestamptz not null default now(),
+  status     text        not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  attempts   int         not null default 0,
+  sent_at    timestamptz,
+  error      text,
+  primary key (source, listing_id),
+  foreign key (source, listing_id) references public.listings (source, listing_id) on delete cascade
+);
+create index if not exists notify_matches_status_idx on public.notify_matches (status, matched_at);
+create index if not exists notify_matches_matched_idx on public.notify_matches (matched_at desc);
+
+-- 已跑完通知步驟的 GitHub 執行（判斷「最後一個跑完的爬蟲」用）
+create table if not exists public.notify_finished (
+  run_id      bigint primary key,
+  finished_at timestamptz not null default now()
+);
+
+-- 網站用的函式：都要有效登入
+create or replace function public.notify_get() returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
+  return (select json_build_object(
+    'enabled', s.enabled, 'recipients', s.recipients, 'sender', s.sender, 'filters', s.filters,
+    'active_since', s.active_since, 'test_requested_at', s.test_requested_at, 'test_done_at', s.test_done_at,
+    'test_result', s.test_result, 'updated_at', s.updated_at,
+    'key_set', coalesce((select k.resend_key is not null and k.resend_key <> '' from public.notify_secrets k where k.id = 1), false))
+    from public.notify_settings s where s.id = 1);
+end $$;
+
+-- 啟用狀態或條件改變時重設 active_since：只看之後才出現的物件，不補寄
+create or replace function public.notify_save(p_enabled boolean, p_recipients text[], p_sender text, p_filters jsonb)
+returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
+  update public.notify_settings s set
+    active_since = case when s.filters is distinct from coalesce(p_filters, '{}'::jsonb)
+                          or (p_enabled and not s.enabled) then now() else s.active_since end,
+    enabled = coalesce(p_enabled, false),
+    recipients = coalesce((select array_agg(distinct lower(trim(r))) from unnest(p_recipients) r where trim(r) <> ''), '{}'),
+    sender = nullif(trim(p_sender), ''),
+    filters = coalesce(p_filters, '{}'::jsonb),
+    updated_at = now()
+  where s.id = 1;
+end $$;
+
+create or replace function public.notify_set_key(p_key text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
+  insert into public.notify_secrets (id, resend_key, updated_at) values (1, nullif(trim(p_key), ''), now())
+  on conflict (id) do update set resend_key = excluded.resend_key, updated_at = now();
+end $$;
+
+create or replace function public.notify_request_test() returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
+  update public.notify_settings set test_requested_at = now() where id = 1;
+end $$;
+
+-- 寄送失敗的改回待寄送；不帶參數＝全部失敗的
+create or replace function public.notify_retry(p_source text default null, p_listing_id bigint default null) returns int
+language plpgsql volatile security definer set search_path = '' as $$
+declare n int;
+begin
+  if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
+  update public.notify_matches set status = 'pending', attempts = 0, error = null
+  where status = 'failed' and (p_source is null or (source = p_source and listing_id = p_listing_id));
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+alter table public.notify_settings enable row level security;
+alter table public.notify_secrets  enable row level security;
+alter table public.notify_matches  enable row level security;
+alter table public.notify_finished enable row level security;
+revoke all on public.notify_settings, public.notify_secrets, public.notify_matches, public.notify_finished
+  from anon, authenticated;
+grant select on public.notify_matches to anon, authenticated;
+drop policy if exists "signed-in read" on public.notify_matches;
+create policy "signed-in read" on public.notify_matches for select to anon, authenticated using ((select public.session_ok()));
+
+revoke all on function public.notify_get(), public.notify_save(boolean, text[], text, jsonb), public.notify_set_key(text),
+  public.notify_request_test(), public.notify_retry(text, bigint) from public;
+grant execute on function public.notify_get(), public.notify_save(boolean, text[], text, jsonb), public.notify_set_key(text),
+  public.notify_request_test(), public.notify_retry(text, bigint) to anon, authenticated;
+
 notify pgrst, 'reload schema';
