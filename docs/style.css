@@ -252,3 +252,19 @@ td .err{color:var(--bad);font-size:.76rem;margin-top:3px;max-width:240px;white-s
 .switch:has(input:disabled){cursor:not-allowed;color:var(--faint)}
 .switch input:disabled+.track{opacity:.45}
 .mail-body .switch{justify-self:start}
+/* 頂部一行：品牌｜頁面切換｜更新狀態、登出 */
+.topbar-inner{flex-wrap:nowrap;gap:24px;padding-top:0;padding-bottom:0;min-height:60px}
+.brand{gap:10px;flex:none}
+.logo{width:32px;height:32px;border-radius:9px}.logo svg{width:20px;height:20px}
+h1{font-size:1.05rem;white-space:nowrap}
+.topbar .nav{max-width:none;margin:0;padding:0;align-self:stretch;flex:1;min-width:0}
+.topbar .nav a{display:flex;align-items:center;padding:0 14px;border-bottom-width:2px}
+.run{flex:none;flex-wrap:nowrap;gap:10px}
+.pill{cursor:default}
+@media(max-width:760px){
+  .topbar-inner{gap:12px;padding-left:12px;padding-right:12px;min-height:52px}
+  .brand h1{display:none}
+  .topbar .nav a{padding:0 9px;font-size:.86rem}
+  .pill #run-text{display:none}.pill{padding:8px}
+  .run{width:auto}
+}

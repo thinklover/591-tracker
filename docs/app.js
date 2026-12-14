@@ -343,7 +343,7 @@
   }
 
   // ---------- 更新狀態 ----------
-  let lastRun = null;
+  let lastRun = null, runTitle = "";
   function nextRun() {
     const { minutes, every } = cronParts(groupOf(region).cron);
     const d = new Date();
@@ -359,7 +359,7 @@
     const n = nextRun();
     const mins = Math.max(1, Math.ceil((n - Date.now()) / 60000));
     $("next").textContent = running ? "正在更新中…" : `下次預計 ${hhmm(n)} 更新（約 ${mins} 分鐘後）`;
-    $("next").title = `依${everyText(groupOf(region).cron)}的排程推算；實際開始時間可能延遲幾分鐘`;
+    $("run").title = [runTitle, $("sub").textContent, $("next").textContent].filter(Boolean).join("\n");
   }
   async function loadRun() {
     const rg = region;
@@ -372,9 +372,9 @@
       const stale = r && r.status === "running" && Date.now() - new Date(r.started_at) > 20 * 60000;
       const state = !r ? "none" : stale ? "bad" : r.status === "failed" ? "bad" : r.status === "running" ? "busy" : "ok";
       const text = !r ? "尚未執行過" : stale ? "中斷" : { success: "成功", failed: "失敗", running: "執行中" }[r.status] || r.status;
-      $("run-text").textContent = r ? `最近更新 ${fmtTime(r.finished_at || r.started_at)}・${text}` : text;
+      $("run-text").textContent = r ? `${fmtTime(r.finished_at || r.started_at)}・${text}` : text;
       $("run").dataset.state = state;
-      if (r) $("run").title = `開始：${fullTime(r.started_at)}${r.finished_at ? `\n結束：${fullTime(r.finished_at)}` : ""}`;
+      runTitle = r ? `${REGIONS[rg]}最近更新\n開始：${fullTime(r.started_at)}${r.finished_at ? `\n結束：${fullTime(r.finished_at)}` : ""}` : "";
     } catch {
       $("run-text").textContent = "無法讀取執行狀態";
       $("run").dataset.state = "bad";
@@ -656,6 +656,7 @@
     $("account").hidden = false;
     $("nav").hidden = false;
     $("account-email").textContent = session.username;
+    $("logout").title = `目前登入：${session.username}`;
     setView(view);
     checkSession();
     loadRun();
