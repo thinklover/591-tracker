@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const PAGE = 50;
-  const STATE = { pending: "待寄送", sent: "已寄送", failed: "寄送失敗" };
+  const STATE = { pending: "待寄送", sent: "已寄送", failed: "寄送失敗", skipped: "未寄送（寄送 Email 關閉）" };
   let A, started = false;
 
   // ---------- 頁面切換 ----------
@@ -96,7 +96,7 @@
       if (!total) {
         const s = await A.rpc("notify_get").catch(() => null);
         $("nm-empty-text").textContent = s && !s.enabled
-          ? "通知目前沒有啟用，所以不會有符合的物件。請到通知設定勾選「啟用 Email 通知」並儲存。"
+          ? "「比對條件」目前沒有打開，所以不會有符合的物件。請到通知設定勾選「比對條件」並儲存。"
           : s ? `還沒有符合條件的物件（只看 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件）` : "還沒有符合條件的物件";
       }
       $("nm-more").hidden = !total || mOffset >= total;
@@ -190,25 +190,39 @@
     if (s.test_requested_at && (!s.test_done_at || s.test_done_at < s.test_requested_at)) {
       t.textContent = `測試信已排入（${A.fmtTime(s.test_requested_at)}），下一輪爬蟲跑完後寄出`;
     } else if (s.test_done_at) {
-      t.textContent = `上次測試信 ${A.fmtTime(s.test_done_at)}：${s.test_result || ""}`;
+      t.textContent = `上次測試信 ${A.fmtTime(s.test_done_at)}：${s.test_result || ""}`
+        + (!s.test_ok && /^已寄給/.test(s.test_result || "") ? "（之後改過收件人、寄件地址或金鑰，需要重新測試）" : "");
     } else t.textContent = "";
   }
 
-  // 啟用與否放在頁面最上方說清楚：沒啟用時不比對也不寄信
+  // 兩個開關的狀態放在頁面最上方說清楚
   function showState(s) {
     const box = $("nf-state");
     box.hidden = !s || s.enabled == null;
     if (box.hidden) return;
     box.dataset.state = s.enabled ? "on" : "off";
-    box.textContent = s.enabled
-      ? `通知已啟用：只比對 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件，每輪爬蟲跑完後寄出。`
-      : "通知目前沒有啟用，不會比對也不會寄信。請勾選右上角「啟用 Email 通知」再按儲存。";
+    const match = s.enabled
+      ? `比對條件：開。只比對 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件，符合的列在「符合通知」頁。`
+      : "比對條件：關。不會比對，也不會寄信；要開始請勾選「比對條件」再按儲存。";
+    const send = !s.enabled ? "" : s.send_enabled ? "寄送 Email：開。每輪爬蟲全部跑完後寄出。"
+      : "寄送 Email：關。符合的物件只列在網站上，不寄信。";
+    box.textContent = `${match}${send ? `\n${send}` : ""}`;
+  }
+
+  // 寄送 Email 要測試信成功才能打開；已經打開的可以關
+  function sendGate(s) {
+    const cb = nf.send_enabled;
+    const allowed = !!(s && (s.test_ok || s.send_enabled));
+    cb.disabled = !allowed;
+    cb.closest("label").title = allowed ? "" : "先填好收件人、寄件地址、金鑰並儲存，寄測試信成功後才能打開";
   }
 
   function fill(s) {
     const f = s.filters || {};
     nf.enabled.checked = !!s.enabled;
+    nf.send_enabled.checked = !!s.send_enabled;
     showState(s);
+    sendGate(s);
     nf.recipients.value = (s.recipients || []).join("\n");
     nf.sender.value = s.sender || "";
     nf.key.value = "";
@@ -285,22 +299,35 @@
     const recipients = splitList(nf.recipients.value);
     const bad = recipients.filter((r) => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(r));
     if (bad.length) { $("nf-msg").textContent = `收件人格式不對：${bad.join("、")}`; return; }
-    if (!nf.enabled.checked && recipients.length &&
-        confirm("通知還沒有啟用，儲存後不會比對也不會寄信。\n要一併啟用嗎？")) nf.enabled.checked = true;
-    if (nf.enabled.checked && !recipients.length) { $("nf-msg").textContent = "啟用通知前請先填收件人"; return; }
+    const sender = nf.sender.value.trim();
+    let send = nf.send_enabled.checked, note = "";
+    if (send) {
+      // 收件人、寄件地址、金鑰改了，之前的測試信不算數：這次先關閉寄送，測試成功後再打開
+      const norm = (a) => [...new Set(a.map((x) => x.toLowerCase()))].sort().join(",");
+      const changed = !saved || norm(recipients) !== norm(saved.recipients || []) || sender !== (saved.sender || "")
+        || nf.key.value.trim();
+      if (!recipients.length || !sender || !(saved && saved.key_set) && !nf.key.value.trim()) {
+        $("nf-msg").textContent = "要寄送 Email，請先填好收件人、寄件地址和 Resend 金鑰";
+        return;
+      }
+      if (changed || !saved.test_ok) {
+        send = false;
+        note = "；收件人、寄件地址或金鑰有改，已先關閉「寄送 Email」，請重新寄測試信，成功後再打開";
+      }
+    }
     btn.disabled = true;
     $("nf-msg").textContent = "儲存中…";
     try {
       if (nf.key.value.trim()) await A.rpc("notify_set_key", { p_key: nf.key.value.trim() });
       await A.rpc("notify_save", {
-        p_enabled: nf.enabled.checked, p_recipients: recipients, p_sender: nf.sender.value.trim(), p_filters: collect(),
+        p_enabled: nf.enabled.checked, p_send_enabled: send, p_recipients: recipients, p_sender: sender, p_filters: collect(),
       });
       saved = await A.rpc("notify_get");
       fill(saved);
-      $("nf-msg").textContent = `已儲存（${A.fmtTime(new Date())}）`;
+      $("nf-msg").textContent = `已儲存（${A.fmtTime(new Date())}）${note}`;
     } catch (err) {
       $("nf-msg").textContent = /404/.test(errText(err))
-        ? "儲存失敗：資料庫還沒有通知用的資料表，請先到 GitHub Actions 執行 setup-db（reset 欄留空）"
+        ? "儲存失敗：資料庫還沒更新，請先到 GitHub Actions 執行 setup-db（reset 欄留空）"
         : `儲存失敗：${errText(err)}`;
     } finally {
       btn.disabled = false;
