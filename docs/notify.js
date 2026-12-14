@@ -122,7 +122,7 @@
 
   // ---------- 通知設定 ----------
   const nf = $("nf");
-  let saved = null, kindRows = [], districtRows = [];
+  let saved = null, districtRows = [];
 
   const say = (t) => { $("nf-msg").textContent = t; $("nf-mail-msg").textContent = t; };
   const splitList = (s) => s.split(/[\n,，、;；]+/).map((x) => x.trim()).filter(Boolean);
@@ -141,16 +141,6 @@
 
   function selectedRegions() { return checked($("nf-regions")).map(Number); }
   function selectedSource() { return (nf.querySelector("[name=source]:checked") || {}).value || ""; }
-
-  // 類型：依「租屋／商用」列出資料庫裡有的；已勾選但現在沒有的也保留
-  function renderKinds(keep) {
-    const s = selectedSource();
-    const names = [...new Set(kindRows.filter((k) => !s || k.source === s).map((k) => k.kind))].sort();
-    keep.forEach((k) => { if (!names.includes(k)) names.push(k); });
-    const box = $("nf-kinds");
-    box.replaceChildren(...names.map((k) => checkbox(k, k, keep.includes(k))));
-    if (!names.length) box.append(A.el("span", "muted", "尚無選項"));
-  }
 
   // 行政區：選了縣市才列出，依縣市分組
   async function renderDistricts(keep) {
@@ -228,7 +218,6 @@
     nf.exclude.value = (f.exclude || []).join(", ");
     $("nf-roles").querySelectorAll("input").forEach((i) => { i.checked = (f.poster_roles || []).includes(i.value); });
     nf.no_service_fee.checked = !!f.no_service_fee;
-    renderKinds(f.kinds || []);
     renderDistricts(f.districts || []);
     showTest(s);
   }
@@ -237,7 +226,6 @@
     const f = {
       regions: selectedRegions(),
       source: selectedSource() || null,
-      kinds: checked($("nf-kinds")),
       districts: checked($("nf-districts")),
       price_min: numOrNull(nf.price_min.value), price_max: numOrNull(nf.price_max.value),
       area_min: numOrNull(nf.area_min.value), area_max: numOrNull(nf.area_max.value),
@@ -257,18 +245,12 @@
   async function loadSettings() {
     say("讀取中…");
     try {
-      const [s, kinds] = await Promise.all([
-        A.rpc("notify_get"),
-        A.api("listing_kinds", new URLSearchParams({ select: "source,kind", order: "kind" })).then((r) => r.data).catch(() => []),
-      ]);
-      kindRows = kinds;
+      const s = await A.rpc("notify_get");
       saved = s;
       fill(s);
       say("");
     } catch (e) {
       // 讀不到設定時選項照樣列出，並說明原因（多半是還沒執行 setup-db 建立通知用的資料表）
-      kindRows = await A.api("listing_kinds", new URLSearchParams({ select: "source,kind", order: "kind" }))
-        .then((r) => r.data).catch(() => kindRows);
       fill({ filters: {} });
       const missing = /404/.test(errText(e));
       const msg = missing
@@ -283,7 +265,6 @@
   }
 
   $("nf-regions").addEventListener("change", () => renderDistricts(checked($("nf-districts"))));
-  nf.addEventListener("change", (e) => { if (e.target.name === "source") renderKinds(checked($("nf-kinds"))); });
 
   nf.addEventListener("submit", async (e) => {
     e.preventDefault();
