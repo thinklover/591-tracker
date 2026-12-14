@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <!-- 修改 css/js 後請更新 ?v=，避免瀏覽器混用新舊快取 -->
-<link rel="stylesheet" href="style.css?v=20261214b">
+<link rel="stylesheet" href="style.css?v=20261214c">
 </head>
 <body>
 <header class="topbar">
@@ -163,53 +163,51 @@
     <form id="nf" class="panel nform" autocomplete="off">
       <div class="nf-head">
         <h2 class="page-title">通知設定</h2>
+        <label class="check big"><input type="checkbox" name="enabled"> 比對條件</label>
+        <button class="btn" type="button" id="nf-mail-btn">寄送 Email<span id="nf-mail-state" class="state"></span></button>
       </div>
       <p id="nf-error" class="notice" role="alert" hidden></p>
-      <p id="nf-state" class="notice" role="status" hidden></p>
-      <p class="muted small">兩個開關分開：「比對條件」打開時，每輪新出現、符合條件的物件會列在「符合通知」頁；
-        「寄送 Email」也打開時，每輪爬蟲全部跑完後把這些物件合併成一封信寄出。改條件或重新打開比對後，只看之後才出現的物件，不會補寄。</p>
 
-      <fieldset>
-        <legend><label class="check big"><input type="checkbox" name="send_enabled"> 寄送 Email</label></legend>
-        <p class="muted small">只有要寄 Email 才需要填。填好、按儲存、寄測試信成功後，才能打開「寄送 Email」；之後改了收件人、寄件地址或金鑰，要重新測試。</p>
-        <div class="nf-grid">
-          <label class="wide">收件人（一行一個，或用逗號分隔）<textarea name="recipients" rows="3" spellcheck="false" placeholder="a@example.com"></textarea></label>
-          <label class="wide">寄件地址（網域需先在 Resend 驗證）<input name="sender" spellcheck="false" placeholder="591 通知 &lt;notify@你的網域&gt;"></label>
-          <label class="wide">Resend API 金鑰<span class="key-row"><input name="key" type="password" autocomplete="new-password" spellcheck="false"><button class="btn" type="button" id="nf-test-btn">寄測試信</button></span></label>
-        </div>
-        <p class="muted small" id="nf-key-state"></p>
-        <p id="nf-test" class="muted small"></p>
-      </fieldset>
-
-      <fieldset>
-        <legend><label class="check big"><input type="checkbox" name="enabled"> 比對條件</label></legend>
-        <p class="muted small">沒填的不限。不同條件都要符合；同一條件選多個時，符合其中一個就算。</p>
-        <div class="nf-row"><span class="nf-label">1. 縣市</span><div id="nf-regions" class="checks"></div></div>
-        <div class="nf-row"><span class="nf-label">2. 租屋／商用</span>
-          <div class="checks"><label class="check"><input type="radio" name="source" value=""> 不限</label>
-            <label class="check"><input type="radio" name="source" value="rent"> 租屋</label>
-            <label class="check"><input type="radio" name="source" value="business"> 商用</label></div></div>
-        <div class="nf-row"><span class="nf-label">3. 類型</span><div id="nf-kinds" class="checks"></div></div>
-        <div class="nf-row"><span class="nf-label">4. 行政區</span><div id="nf-districts" class="checks"></div></div>
-        <div class="nf-grid">
-          <label>5. 租金（元）<span class="range"><input name="price_min" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金"><i>–</i><input name="price_max" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
-          <label>6. 坪數<span class="range"><input name="area_min" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數"><i>–</i><input name="area_max" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
-          <label>7. 包含關鍵字（標題或地址，逗號分隔）<input name="keywords" placeholder="捷運, 一樓"></label>
-          <label>8. 排除關鍵字（逗號分隔）<input name="exclude" placeholder="頂加, 地下室"></label>
-        </div>
-        <div class="nf-row"><span class="nf-label">9. 刊登者身分</span>
-          <div class="checks" id="nf-roles"><label class="check"><input type="checkbox" value="屋主"> 屋主</label>
-            <label class="check"><input type="checkbox" value="代理人"> 代理人</label>
-            <label class="check"><input type="checkbox" value="仲介"> 仲介</label></div></div>
-        <div class="nf-row"><span class="nf-label">10. 服務費</span>
-          <div class="checks"><label class="check"><input type="checkbox" name="no_service_fee"> 只要不收服務費</label></div></div>
-        <p class="muted small">9、10 要等詳情抓到才能判斷；新物件超過 1 小時還沒抓到詳情時，不看這兩項。</p>
-      </fieldset>
+      <div class="nf-row"><span class="nf-label">縣市</span><div id="nf-regions" class="checks"></div></div>
+      <div class="nf-row"><span class="nf-label">租屋／商用</span>
+        <div class="checks"><label class="check"><input type="radio" name="source" value=""> 不限</label>
+          <label class="check"><input type="radio" name="source" value="rent"> 租屋</label>
+          <label class="check"><input type="radio" name="source" value="business"> 商用</label></div></div>
+      <div class="nf-row"><span class="nf-label">類型</span><div id="nf-kinds" class="checks"></div></div>
+      <div class="nf-row"><span class="nf-label">行政區</span><div id="nf-districts" class="checks"></div></div>
+      <div class="nf-grid">
+        <label>租金（元）<span class="range"><input name="price_min" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金"><i>–</i><input name="price_max" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
+        <label>坪數<span class="range"><input name="area_min" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數"><i>–</i><input name="area_max" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
+        <label>包含關鍵字<input name="keywords" placeholder="捷運, 一樓"></label>
+        <label>排除關鍵字<input name="exclude" placeholder="頂加, 地下室"></label>
+      </div>
+      <div class="nf-row"><span class="nf-label">刊登者身分</span>
+        <div class="checks" id="nf-roles"><label class="check"><input type="checkbox" value="屋主"> 屋主</label>
+          <label class="check"><input type="checkbox" value="代理人"> 代理人</label>
+          <label class="check"><input type="checkbox" value="仲介"> 仲介</label></div></div>
+      <div class="nf-row"><span class="nf-label">服務費</span>
+        <div class="checks"><label class="check"><input type="checkbox" name="no_service_fee"> 不收服務費</label></div></div>
 
       <div class="nf-actions">
         <button class="btn primary" type="submit">儲存</button>
         <span id="nf-msg" class="muted small" role="status"></span>
       </div>
+
+      <dialog id="nf-mail" class="detail mail-dlg" aria-label="寄送 Email">
+        <button class="close" type="button" id="nf-mail-close" aria-label="關閉">×</button>
+        <div class="mail-body">
+          <h3>寄送 Email</h3>
+          <label class="check big"><input type="checkbox" name="send_enabled"> 寄送 Email</label>
+          <label>收件人<textarea name="recipients" rows="3" spellcheck="false" placeholder="一行一個"></textarea></label>
+          <label>寄件地址<input name="sender" spellcheck="false" placeholder="591 通知 &lt;notify@你的網域&gt;"></label>
+          <label>Resend API 金鑰<span class="key-row"><input name="key" type="password" autocomplete="new-password" spellcheck="false"><button class="btn" type="button" id="nf-test-btn">寄測試信</button></span></label>
+          <p id="nf-test" class="muted small"></p>
+          <div class="nf-actions">
+            <button class="btn primary" type="submit">儲存</button>
+            <span id="nf-mail-msg" class="muted small" role="status"></span>
+          </div>
+        </div>
+      </dialog>
     </form>
   </section>
 </main>
@@ -217,9 +215,9 @@
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<script src="config.js?v=20261214b"></script>
-<script src="xlsx.js?v=20261214b"></script>
-<script src="app.js?v=20261214b"></script>
-<script src="notify.js?v=20261214b"></script>
+<script src="config.js?v=20261214c"></script>
+<script src="xlsx.js?v=20261214c"></script>
+<script src="app.js?v=20261214c"></script>
+<script src="notify.js?v=20261214c"></script>
 </body>
 </html>

@@ -96,8 +96,7 @@
       if (!total) {
         const s = await A.rpc("notify_get").catch(() => null);
         $("nm-empty-text").textContent = s && !s.enabled
-          ? "「比對條件」目前沒有打開，所以不會有符合的物件。請到通知設定勾選「比對條件」並儲存。"
-          : s ? `還沒有符合條件的物件（只看 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件）` : "還沒有符合條件的物件";
+          ? "比對條件未開啟" : "還沒有符合的物件";
       }
       $("nm-more").hidden = !total || mOffset >= total;
       $("nm-rows").closest(".table-wrap").hidden = !total;
@@ -125,6 +124,7 @@
   const nf = $("nf");
   let saved = null, kindRows = [], districtRows = [];
 
+  const say = (t) => { $("nf-msg").textContent = t; $("nf-mail-msg").textContent = t; };
   const splitList = (s) => s.split(/[\n,，、;；]+/).map((x) => x.trim()).filter(Boolean);
   const checked = (box) => [...box.querySelectorAll("input:checked")].map((i) => i.value);
   const numOrNull = (v) => (v === "" || v == null ? null : Number(v));
@@ -149,7 +149,7 @@
     keep.forEach((k) => { if (!names.includes(k)) names.push(k); });
     const box = $("nf-kinds");
     box.replaceChildren(...names.map((k) => checkbox(k, k, keep.includes(k))));
-    if (!names.length) box.append(A.el("span", "muted", "資料庫還沒有物件，爬蟲跑過後就會出現選項"));
+    if (!names.length) box.append(A.el("span", "muted", "尚無選項"));
   }
 
   // 行政區：選了縣市才列出，依縣市分組
@@ -157,7 +157,7 @@
     const regions = selectedRegions();
     const box = $("nf-districts");
     if (!regions.length) {
-      box.replaceChildren(A.el("span", "muted", "先選縣市才能選行政區"));
+      box.replaceChildren(A.el("span", "muted", "先選縣市"));
       return;
     }
     const need = regions.filter((r) => !districtRows.some((d) => d.region === r));
@@ -181,32 +181,25 @@
       nodes.push(A.el("h5", "", "其他已選"));
       rest.forEach((n) => nodes.push(checkbox(n, n, true)));
     }
-    if (!nodes.length) nodes.push(A.el("span", "muted", "這些縣市還沒有物件，爬蟲跑過後就會出現選項"));
+    if (!nodes.length) nodes.push(A.el("span", "muted", "尚無選項"));
     box.replaceChildren(...nodes);
   }
 
   function showTest(s) {
     const t = $("nf-test");
     if (s.test_requested_at && (!s.test_done_at || s.test_done_at < s.test_requested_at)) {
-      t.textContent = `測試信已排入（${A.fmtTime(s.test_requested_at)}），下一輪爬蟲跑完後寄出`;
+      t.textContent = "測試信等待寄出（下一輪爬蟲跑完）";
     } else if (s.test_done_at) {
-      t.textContent = `上次測試信 ${A.fmtTime(s.test_done_at)}：${s.test_result || ""}`
-        + (!s.test_ok && /^已寄給/.test(s.test_result || "") ? "（之後改過收件人、寄件地址或金鑰，需要重新測試）" : "");
+      t.textContent = `測試信 ${A.fmtTime(s.test_done_at)}：${s.test_result || ""}`
+        + (!s.test_ok && /^已寄給/.test(s.test_result || "") ? "（設定已改，請重新測試）" : "");
     } else t.textContent = "";
   }
 
-  // 兩個開關的狀態放在頁面最上方說清楚
+  // 右上角「寄送 Email」按鈕顯示開或關
   function showState(s) {
-    const box = $("nf-state");
-    box.hidden = !s || s.enabled == null;
-    if (box.hidden) return;
-    box.dataset.state = s.enabled ? "on" : "off";
-    const match = s.enabled
-      ? `比對條件：開。只比對 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件，符合的列在「符合通知」頁。`
-      : "比對條件：關。不會比對，也不會寄信；要開始請勾選「比對條件」再按儲存。";
-    const send = !s.enabled ? "" : s.send_enabled ? "寄送 Email：開。每輪爬蟲全部跑完後寄出。"
-      : "寄送 Email：關。符合的物件只列在網站上，不寄信。";
-    box.textContent = `${match}${send ? `\n${send}` : ""}`;
+    const st = $("nf-mail-state");
+    st.className = `state ${s && s.send_enabled ? "sent" : "skipped"}`;
+    st.textContent = s && s.send_enabled ? "開" : "關";
   }
 
   // 寄送 Email 要測試信成功才能打開；已經打開的可以關
@@ -214,7 +207,7 @@
     const cb = nf.send_enabled;
     const allowed = !!(s && (s.test_ok || s.send_enabled));
     cb.disabled = !allowed;
-    cb.closest("label").title = allowed ? "" : "先填好收件人、寄件地址、金鑰並儲存，寄測試信成功後才能打開";
+    cb.closest("label").title = allowed ? "" : "測試信成功後才能打開";
   }
 
   function fill(s) {
@@ -226,8 +219,7 @@
     nf.recipients.value = (s.recipients || []).join("\n");
     nf.sender.value = s.sender || "";
     nf.key.value = "";
-    nf.key.placeholder = s.key_set ? "已設定 ••••（要更換才需要重新貼上）" : "re_ 開頭的金鑰";
-    $("nf-key-state").textContent = s.key_set ? "金鑰已設定。儲存後就看不到原文，要更換時重新貼上即可。" : "尚未設定金鑰。";
+    nf.key.placeholder = s.key_set ? "已設定 ••••" : "";
     $("nf-regions").replaceChildren(...Object.keys(A.REGIONS).map(Number).sort((a, b) => a - b)
       .map((r) => checkbox(r, A.REGIONS[r], (f.regions || []).map(Number).includes(r))));
     (nf.querySelector(`[name=source][value="${f.source || ""}"]`) || {}).checked = true;
@@ -263,7 +255,7 @@
   }
 
   async function loadSettings() {
-    $("nf-msg").textContent = "讀取中…";
+    say("讀取中…");
     try {
       const [s, kinds] = await Promise.all([
         A.rpc("notify_get"),
@@ -272,7 +264,7 @@
       kindRows = kinds;
       saved = s;
       fill(s);
-      $("nf-msg").textContent = "";
+      say("");
     } catch (e) {
       // 讀不到設定時選項照樣列出，並說明原因（多半是還沒執行 setup-db 建立通知用的資料表）
       kindRows = await A.api("listing_kinds", new URLSearchParams({ select: "source,kind", order: "kind" }))
@@ -280,9 +272,9 @@
       fill({ filters: {} });
       const missing = /404/.test(errText(e));
       const msg = missing
-        ? "資料庫還沒有通知用的資料表：請到 GitHub → Actions → setup-db → Run workflow（reset 欄留空）執行一次，完成後重新整理這頁。"
+        ? "資料庫需要更新：請到 GitHub Actions 執行 setup-db（reset 留空）"
         : `讀取設定失敗：${errText(e)}`;
-      $("nf-msg").textContent = msg;
+      say(msg);
       $("nf-error").textContent = msg;
       $("nf-error").hidden = false;
       return;
@@ -298,7 +290,7 @@
     const btn = nf.querySelector("[type=submit]");
     const recipients = splitList(nf.recipients.value);
     const bad = recipients.filter((r) => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(r));
-    if (bad.length) { $("nf-msg").textContent = `收件人格式不對：${bad.join("、")}`; return; }
+    if (bad.length) { say(`收件人格式不對：${bad.join("、")}`); return; }
     const sender = nf.sender.value.trim();
     let send = nf.send_enabled.checked, note = "";
     if (send) {
@@ -307,16 +299,16 @@
       const changed = !saved || norm(recipients) !== norm(saved.recipients || []) || sender !== (saved.sender || "")
         || nf.key.value.trim();
       if (!recipients.length || !sender || !(saved && saved.key_set) && !nf.key.value.trim()) {
-        $("nf-msg").textContent = "要寄送 Email，請先填好收件人、寄件地址和 Resend 金鑰";
+        say("請先填好收件人、寄件地址和金鑰");
         return;
       }
       if (changed || !saved.test_ok) {
         send = false;
-        note = "；收件人、寄件地址或金鑰有改，已先關閉「寄送 Email」，請重新寄測試信，成功後再打開";
+        note = "，設定有改，請重新寄測試信後再打開寄送";
       }
     }
     btn.disabled = true;
-    $("nf-msg").textContent = "儲存中…";
+    say("儲存中…");
     try {
       if (nf.key.value.trim()) await A.rpc("notify_set_key", { p_key: nf.key.value.trim() });
       await A.rpc("notify_save", {
@@ -324,15 +316,19 @@
       });
       saved = await A.rpc("notify_get");
       fill(saved);
-      $("nf-msg").textContent = `已儲存（${A.fmtTime(new Date())}）${note}`;
+      say(`已儲存${note}`);
     } catch (err) {
-      $("nf-msg").textContent = /404/.test(errText(err))
-        ? "儲存失敗：資料庫還沒更新，請先到 GitHub Actions 執行 setup-db（reset 欄留空）"
-        : `儲存失敗：${errText(err)}`;
+      say(/404/.test(errText(err))
+        ? "儲存失敗：請先執行 setup-db"
+        : `儲存失敗：${errText(err)}`);
     } finally {
       btn.disabled = false;
     }
   });
+
+  $("nf-mail-btn").addEventListener("click", () => { $("nf-mail-msg").textContent = ""; $("nf-mail").showModal(); });
+  $("nf-mail-close").addEventListener("click", () => $("nf-mail").close());
+  $("nf-mail").addEventListener("click", (e) => { if (e.target === $("nf-mail")) $("nf-mail").close(); });
 
   $("nf-test-btn").addEventListener("click", async () => {
     const b = $("nf-test-btn");
@@ -341,9 +337,9 @@
       await A.rpc("notify_request_test");
       saved = await A.rpc("notify_get");
       showTest(saved);
-      $("nf-msg").textContent = "測試信會用「已儲存」的設定寄出；有改動請先按儲存";
+      say("測試信已排入，有改動請先儲存");
     } catch (e) {
-      $("nf-msg").textContent = `排入測試信失敗：${errText(e)}`;
+      say(`失敗：${errText(e)}`);
     } finally {
       b.disabled = false;
     }
