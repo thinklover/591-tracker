@@ -19,34 +19,28 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <!-- 修改 css/js 後請更新 ?v=，避免瀏覽器混用新舊快取 -->
-<link rel="stylesheet" href="style.css?v=20261214e">
+<link rel="stylesheet" href="style.css?v=20261214f">
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z"/></svg></span>
-      <div>
-        <h1>物件追蹤</h1>
-        <p class="sub" id="sub">591 租屋・店面自動更新</p>
-      </div>
+      <h1>物件追蹤</h1>
     </div>
+    <nav id="nav" class="nav" aria-label="頁面" hidden>
+      <a href="#" data-page="list">物件列表</a>
+      <a href="#matches" data-page="matches">符合通知</a>
+      <a href="#settings" data-page="settings">通知設定</a>
+    </nav>
     <div class="run">
-      <div class="run-info">
-        <span id="run" class="pill" role="status"><span class="dot"></span><span id="run-text">讀取中…</span></span>
-        <span id="next" class="next"></span>
-      </div>
+      <span id="run" class="pill" role="status"><span class="dot"></span><span id="run-text">讀取中…</span></span>
+      <span id="sub" hidden></span><span id="next" hidden></span>
       <div id="account" class="account" hidden>
-        <span id="account-email" class="muted"></span>
-        <button id="logout" class="btn ghost small" type="button">登出</button>
+        <button id="logout" class="btn ghost small" type="button">登出<span id="account-email" hidden></span></button>
       </div>
     </div>
   </div>
-  <nav id="nav" class="nav" aria-label="頁面" hidden>
-    <a href="#" data-page="list">物件列表</a>
-    <a href="#matches" data-page="matches">符合通知</a>
-    <a href="#settings" data-page="settings">通知設定</a>
-  </nav>
 </header>
 
 <main>
@@ -214,9 +208,9 @@
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<script src="config.js?v=20261214e"></script>
-<script src="xlsx.js?v=20261214e"></script>
-<script src="app.js?v=20261214e"></script>
-<script src="notify.js?v=20261214e"></script>
+<script src="config.js?v=20261214f"></script>
+<script src="xlsx.js?v=20261214f"></script>
+<script src="app.js?v=20261214f"></script>
+<script src="notify.js?v=20261214f"></script>
 </body>
 </html>
