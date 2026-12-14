@@ -93,7 +93,8 @@ where l.region = any(%(regions)s) and l.first_seen_at >= %(since)s and l.first_s
 
 
 def find_matches(conn, settings: dict, regions: list[int]) -> int:
-    """把符合條件的新物件記成待寄送，回傳新增幾筆。詳情還沒好的先跳過（等最多 DETAIL_WAIT）。"""
+    """把符合條件的新物件記到符合列表，回傳新增幾筆。詳情還沒好的先跳過（等最多 DETAIL_WAIT）。
+    「寄送 Email」開著記成待寄送，關著記成 skipped（不寄）。"""
     now = datetime.now(timezone.utc)
     rows = conn.execute(CANDIDATES, {"regions": regions, "since": settings["active_since"],
                                      "lookback": LOOKBACK}).fetchall()
@@ -109,9 +110,10 @@ def find_matches(conn, settings: dict, regions: list[int]) -> int:
                "detail": detail if ready else None, "contact_role": role}
         if matches(settings["filters"] or {}, row):
             found.append((source, lid))
+    status = "pending" if settings.get("send_enabled") else "skipped"
     for source, lid in found:
-        conn.execute("insert into public.notify_matches (source, listing_id) values (%s, %s) "
-                     "on conflict do nothing", (source, lid))
+        conn.execute("insert into public.notify_matches (source, listing_id, status) values (%s, %s, %s) "
+                     "on conflict do nothing", (source, lid, status))
     return len(found)
 
 
@@ -295,11 +297,11 @@ def send_test(conn, settings: dict, key: str | None) -> None:
             err = str(e)
     result = f"失敗：{err}" if err else f"已寄給 {len(settings['recipients'])} 位收件人"
     print(f"[通知] 測試信{result}", flush=True)
-    conn.execute("update public.notify_settings set test_done_at = now(), test_result = %s where id = 1",
-                 (result[:300],))
+    conn.execute("update public.notify_settings set test_done_at = now(), test_result = %s, test_ok = %s where id = 1",
+                 (result[:300], not err))
 
 
-SETTINGS = ("select enabled, recipients, sender, filters, active_since, test_requested_at, test_done_at "
+SETTINGS = ("select enabled, send_enabled, recipients, sender, filters, active_since, test_requested_at, test_done_at "
             "from public.notify_settings where id = 1")
 
 
@@ -307,7 +309,7 @@ def load_settings(conn) -> dict | None:
     row = conn.execute(SETTINGS).fetchone()
     if not row:
         return None
-    return dict(zip(["enabled", "recipients", "sender", "filters", "active_since",
+    return dict(zip(["enabled", "send_enabled", "recipients", "sender", "filters", "active_since",
                      "test_requested_at", "test_done_at"], row))
 
 
@@ -327,17 +329,18 @@ def main() -> int:
     conn = pg_connect()
     try:
         settings = load_settings(conn)
-    except psycopg.errors.UndefinedTable:
-        print("::warning::資料庫還沒有通知用的資料表，請先執行 setup-db（不用清除資料）")
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+        print("::warning::資料庫還沒更新通知用的資料表，請先執行 setup-db（不用清除資料）")
         return 0
     if settings is None:
         print("::warning::資料庫還沒有通知設定，請先執行 setup-db")
         return 0
     if settings["enabled"]:
         n = find_matches(conn, settings, regions)
-        print(f"[通知] {group}：新增 {n} 筆符合條件的物件", flush=True)
+        print(f"[通知] {group}：新增 {n} 筆符合條件的物件" + ("" if settings["send_enabled"] else "（寄送 Email 關閉，不寄）"),
+              flush=True)
     else:
-        print("[通知] 通知未啟用", flush=True)
+        print("[通知] 比對條件未啟用", flush=True)
 
     run_id = int(os.environ.get("GITHUB_RUN_ID") or 0)
     conn.execute("select pg_advisory_lock(%s)", (LOCK_KEY,))  # 同時跑完的爬蟲一個一個來，避免重複寄
@@ -351,7 +354,8 @@ def main() -> int:
         if settings["test_requested_at"] and (settings["test_done_at"] is None
                                               or settings["test_done_at"] < settings["test_requested_at"]):
             send_test(conn, settings, key)
-        if not settings["enabled"]:
+        if not settings["send_enabled"]:
+            print("[通知] 寄送 Email 未啟用", flush=True)
             return 0
         others = others_running(conn)
         if others:

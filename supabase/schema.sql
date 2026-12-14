@@ -202,6 +202,15 @@ create table if not exists public.notify_settings (
   updated_at        timestamptz not null default now()
 );
 insert into public.notify_settings (id) values (1) on conflict do nothing;
+-- 兩個開關：enabled＝比對條件、send_enabled＝寄送 Email。剛加欄位時沿用原本的啟用狀態
+alter table public.notify_settings add column if not exists send_enabled boolean;
+update public.notify_settings set send_enabled = enabled where send_enabled is null;
+alter table public.notify_settings alter column send_enabled set default false, alter column send_enabled set not null;
+-- 測試信成功且之後沒改過收件人、寄件地址、金鑰，才能打開寄送 Email
+alter table public.notify_settings add column if not exists test_ok boolean;
+update public.notify_settings set test_ok = coalesce(test_result like '已寄給%', false) where test_ok is null;
+update public.notify_settings set send_enabled = false where send_enabled and not test_ok;
+alter table public.notify_settings alter column test_ok set default false, alter column test_ok set not null;
 
 -- Resend 金鑰：網站只能寫入（notify_set_key），任何網站角色都讀不到，只有爬蟲的資料庫連線讀得到
 create table if not exists public.notify_secrets (
@@ -222,6 +231,10 @@ create table if not exists public.notify_matches (
   primary key (source, listing_id),
   foreign key (source, listing_id) references public.listings (source, listing_id) on delete cascade
 );
+-- skipped：比對到時「寄送 Email」是關的，不會寄
+alter table public.notify_matches drop constraint if exists notify_matches_status_check;
+alter table public.notify_matches add constraint notify_matches_status_check
+  check (status in ('pending', 'sent', 'failed', 'skipped'));
 create index if not exists notify_matches_status_idx on public.notify_matches (status, matched_at);
 create index if not exists notify_matches_matched_idx on public.notify_matches (matched_at desc);
 
@@ -237,28 +250,48 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
   return (select json_build_object(
-    'enabled', s.enabled, 'recipients', s.recipients, 'sender', s.sender, 'filters', s.filters,
+    'enabled', s.enabled, 'send_enabled', s.send_enabled, 'recipients', s.recipients, 'sender', s.sender, 'filters', s.filters,
     'active_since', s.active_since, 'test_requested_at', s.test_requested_at, 'test_done_at', s.test_done_at,
-    'test_result', s.test_result, 'updated_at', s.updated_at,
+    'test_result', s.test_result, 'test_ok', s.test_ok, 'updated_at', s.updated_at,
     'key_set', coalesce((select k.resend_key is not null and k.resend_key <> '' from public.notify_secrets k where k.id = 1), false))
     from public.notify_settings s where s.id = 1);
 end $$;
 
--- 啟用狀態或條件改變時重設 active_since：只看之後才出現的物件，不補寄
-create or replace function public.notify_save(p_enabled boolean, p_recipients text[], p_sender text, p_filters jsonb)
+-- 比對開關打開或條件改變時重設 active_since：只看之後才出現的物件，不補寄
+-- 寄送關掉時，還沒寄的改成 skipped，重新打開時不會一次補寄
+drop function if exists public.notify_save(boolean, text[], text, jsonb);
+create or replace function public.notify_save(p_enabled boolean, p_send_enabled boolean, p_recipients text[],
+                                              p_sender text, p_filters jsonb)
 returns void
 language plpgsql volatile security definer set search_path = '' as $$
+declare
+  rcpt text[] := coalesce((select array_agg(distinct lower(trim(r)) order by lower(trim(r)))
+                           from unnest(p_recipients) r where trim(r) <> ''), '{}');
+  snd text := nullif(trim(p_sender), '');
+  cur public.notify_settings;
+  ok boolean;
 begin
   if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
+  select * into cur from public.notify_settings where id = 1;
+  -- 收件人或寄件地址改了，之前的測試信就不算數
+  ok := cur.test_ok and cur.recipients = rcpt and cur.sender is not distinct from snd;
+  if coalesce(p_send_enabled, false) and not ok then
+    raise exception '要先寄測試信並成功，才能打開寄送 Email' using errcode = 'P0001';
+  end if;
   update public.notify_settings s set
     active_since = case when s.filters is distinct from coalesce(p_filters, '{}'::jsonb)
                           or (p_enabled and not s.enabled) then now() else s.active_since end,
     enabled = coalesce(p_enabled, false),
-    recipients = coalesce((select array_agg(distinct lower(trim(r))) from unnest(p_recipients) r where trim(r) <> ''), '{}'),
-    sender = nullif(trim(p_sender), ''),
+    send_enabled = coalesce(p_send_enabled, false),
+    recipients = rcpt,
+    sender = snd,
+    test_ok = ok,
     filters = coalesce(p_filters, '{}'::jsonb),
     updated_at = now()
   where s.id = 1;
+  if not coalesce(p_send_enabled, false) then
+    update public.notify_matches set status = 'skipped' where status = 'pending';
+  end if;
 end $$;
 
 create or replace function public.notify_set_key(p_key text) returns void
@@ -267,6 +300,9 @@ begin
   if not public.session_ok() then raise exception '請先登入' using errcode = '42501'; end if;
   insert into public.notify_secrets (id, resend_key, updated_at) values (1, nullif(trim(p_key), ''), now())
   on conflict (id) do update set resend_key = excluded.resend_key, updated_at = now();
+  -- 換了金鑰要重新測試，寄送先關掉
+  update public.notify_settings set test_ok = false, send_enabled = false where id = 1;
+  update public.notify_matches set status = 'skipped' where status = 'pending';
 end $$;
 
 create or replace function public.notify_request_test() returns void
@@ -298,9 +334,9 @@ grant select on public.notify_matches to anon, authenticated;
 drop policy if exists "signed-in read" on public.notify_matches;
 create policy "signed-in read" on public.notify_matches for select to anon, authenticated using ((select public.session_ok()));
 
-revoke all on function public.notify_get(), public.notify_save(boolean, text[], text, jsonb), public.notify_set_key(text),
+revoke all on function public.notify_get(), public.notify_save(boolean, boolean, text[], text, jsonb), public.notify_set_key(text),
   public.notify_request_test(), public.notify_retry(text, bigint) from public;
-grant execute on function public.notify_get(), public.notify_save(boolean, text[], text, jsonb), public.notify_set_key(text),
+grant execute on function public.notify_get(), public.notify_save(boolean, boolean, text[], text, jsonb), public.notify_set_key(text),
   public.notify_request_test(), public.notify_retry(text, bigint) to anon, authenticated;
 
 notify pgrst, 'reload schema';
