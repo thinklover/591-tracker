@@ -51,8 +51,6 @@ def matches(f: dict, row: dict) -> bool:
         return False
     if f.get("source") and row["source"] != f["source"]:
         return False
-    if f.get("kinds") and row.get("kind") not in f["kinds"]:
-        return False
     if f.get("districts") and row.get("district") not in f["districts"]:
         return False
     for key, col, cmp in (("price_min", "price", 1), ("price_max", "price", -1),

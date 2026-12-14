@@ -19,12 +19,12 @@ class MatchTest(unittest.TestCase):
 
     def test_each_condition(self):
         ok = [
-            {"regions": [1, 3]}, {"source": "business"}, {"kinds": ["店面", "辦公"]}, {"districts": ["大安區"]},
+            {"regions": [1, 3]}, {"source": "business"}, {"districts": ["大安區"]},
             {"price_min": 50000, "price_max": 80000}, {"area_min": 30, "area_max": "31"},
             {"keywords": ["捷運", "停車"]}, {"exclude": ["頂加"]}, {"poster_roles": ["屋主"]}, {"no_service_fee": True},
         ]
         bad = [
-            {"regions": [3]}, {"source": "rent"}, {"kinds": ["辦公"]}, {"districts": ["信義區"]},
+            {"regions": [3]}, {"source": "rent"}, {"districts": ["信義區"]},
             {"price_max": 79999}, {"area_min": 31}, {"keywords": ["停車"]}, {"exclude": ["一樓"]},
             {"poster_roles": ["仲介", "代理人"]},
         ]
@@ -34,8 +34,11 @@ class MatchTest(unittest.TestCase):
             self.assertFalse(matches(f, ROW), f)
 
     def test_conditions_are_and(self):
-        self.assertTrue(matches({"regions": [1], "kinds": ["店面"], "price_max": 90000}, ROW))
-        self.assertFalse(matches({"regions": [1], "kinds": ["店面"], "price_max": 70000}, ROW))
+        self.assertTrue(matches({"regions": [1], "districts": ["大安區"], "price_max": 90000}, ROW))
+        self.assertFalse(matches({"regions": [1], "districts": ["大安區"], "price_max": 70000}, ROW))
+
+    def test_kind_no_longer_a_condition(self):
+        self.assertTrue(matches({"kinds": ["辦公"]}, ROW))  # 舊設定留下的類型不再影響
 
     def test_missing_values_fail_bounds(self):
         self.assertFalse(matches({"price_max": 100000}, {**ROW, "price": None}))
