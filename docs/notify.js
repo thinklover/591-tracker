@@ -93,6 +93,12 @@
       mOffset += data.length;
       $("nm-count").textContent = total ? `共 ${total.toLocaleString()} 筆，已顯示 ${mOffset.toLocaleString()} 筆` : "";
       $("nm-empty").hidden = !!total;
+      if (!total) {
+        const s = await A.rpc("notify_get").catch(() => null);
+        $("nm-empty-text").textContent = s && !s.enabled
+          ? "通知目前沒有啟用，所以不會有符合的物件。請到通知設定勾選「啟用 Email 通知」並儲存。"
+          : s ? `還沒有符合條件的物件（只看 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件）` : "還沒有符合條件的物件";
+      }
       $("nm-more").hidden = !total || mOffset >= total;
       $("nm-rows").closest(".table-wrap").hidden = !total;
       const { total: failed } = await A.api("notify_matches",
@@ -188,9 +194,21 @@
     } else t.textContent = "";
   }
 
+  // 啟用與否放在頁面最上方說清楚：沒啟用時不比對也不寄信
+  function showState(s) {
+    const box = $("nf-state");
+    box.hidden = !s || s.enabled == null;
+    if (box.hidden) return;
+    box.dataset.state = s.enabled ? "on" : "off";
+    box.textContent = s.enabled
+      ? `通知已啟用：只比對 ${A.fmtTime(s.active_since)} 之後才第一次出現的物件，每輪爬蟲跑完後寄出。`
+      : "通知目前沒有啟用，不會比對也不會寄信。請勾選右上角「啟用 Email 通知」再按儲存。";
+  }
+
   function fill(s) {
     const f = s.filters || {};
     nf.enabled.checked = !!s.enabled;
+    showState(s);
     nf.recipients.value = (s.recipients || []).join("\n");
     nf.sender.value = s.sender || "";
     nf.key.value = "";
@@ -267,6 +285,8 @@
     const recipients = splitList(nf.recipients.value);
     const bad = recipients.filter((r) => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(r));
     if (bad.length) { $("nf-msg").textContent = `收件人格式不對：${bad.join("、")}`; return; }
+    if (!nf.enabled.checked && recipients.length &&
+        confirm("通知還沒有啟用，儲存後不會比對也不會寄信。\n要一併啟用嗎？")) nf.enabled.checked = true;
     if (nf.enabled.checked && !recipients.length) { $("nf-msg").textContent = "啟用通知前請先填收件人"; return; }
     btn.disabled = true;
     $("nf-msg").textContent = "儲存中…";
