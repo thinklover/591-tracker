@@ -191,7 +191,7 @@ td.who-cell{min-width:120px;white-space:nowrap}
   td.title{flex-basis:100%;color:var(--fg);min-width:0}td.price{flex-basis:100%;text-align:left;font-size:var(--fs-lg)}td.addr{min-width:0}
 }
 @media(min-width:1100px){
-  form{grid-template-columns:minmax(200px,1.8fr) 1fr 1fr 1.35fr 1.35fr 1fr auto}
+  form{grid-template-columns:minmax(200px,1.6fr) 1fr 1fr 1fr 1.35fr 1.35fr 1fr auto}
   .wide{grid-column:auto}
 }
 

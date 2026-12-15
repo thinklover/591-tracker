@@ -143,6 +143,7 @@
     const p = new URLSearchParams({ select: FIELDS, source: `eq.${source}`, region: `eq.${region}`, limit, offset: from });
     if (f.district) p.append("district", `eq.${f.district}`);
     if (f.kind) p.append("kind", `eq.${f.kind}`);
+    if (f.seen) p.append("first_seen_at", `gte.${new Date(Date.now() - f.seen * 86400000).toISOString()}`);
     if (f.pmin) p.append("price", `gte.${f.pmin}`);
     if (f.pmax) p.append("price", `lte.${f.pmax}`);
     if (f.amin) p.append("area_ping", `gte.${f.amin}`);
