@@ -31,7 +31,9 @@
   // ---------- 符合通知 ----------
   const MATCH_FIELDS = "source,listing_id,matched_at,status,attempts,sent_at,error," +
     "l:listings(source,listing_id,region,district,title,url,price,price_unit,kind,area_ping,floor," +
-    "contact:listing_contacts(name,role,mobile,phone))";
+    "contact:listing_contacts(name,role,mobile,phone),info:listing_details(fee:detail->service_fee))";
+  // 服務費：詳情沒抓到（或 591 沒給）時比對不會檢查，所以顯示未確認
+  const FEE = { false: ["不收", "sent"], true: ["收", "failed"] };
   let mOffset = 0, mSeq = 0;
 
   function matchRow(m) {
@@ -40,18 +42,22 @@
     const tr = el("tr");
     const time = el("td", "num muted", A.fmtTime(m.matched_at));
     time.title = A.fullTime(m.matched_at);
-    const place = el("td", "", A.REGIONS[r.region] || "");
-    if (r.district) place.append(el("div", "sub", r.district));
     const title = el("td", "title");
     const open = el("button", "linkish", r.title || `#${m.listing_id}`);
     open.type = "button";
     open.addEventListener("click", () => A.openDetail({ ...r, source: m.source }));
-    title.append(open, el("div", "sub", A.SOURCES[m.source] ? A.SOURCES[m.source].name : m.source));
+    const src = A.SOURCES[m.source] ? A.SOURCES[m.source].name : m.source;
+    title.append(open, el("div", "sub place", [A.REGIONS[r.region], r.district, src].filter(Boolean).join("・")));
     const price = el("td", "num price r", A.money(r));
     if (A.unit(r)) price.append(el("small", "", ` ${A.unit(r)}`));
     const ct = el("td", "who-cell");
     if (A.who(r.contact)) ct.append(el("div", "", A.who(r.contact)));
     A.phones(r.contact).forEach((n) => { const d = el("div"); d.append(A.tel(n)); ct.append(d); });
+    const [feeText, feeCls] = FEE[r.info && r.info.fee] || ["未確認", "skipped"];
+    const fee = el("td", "");
+    const feeTag = el("span", `state ${feeCls}`, feeText);
+    if (feeText === "未確認") feeTag.title = "詳情沒抓到或沒有服務費資料，比對時沒有檢查服務費";
+    fee.append(feeTag);
     const st = el("td", "");
     st.append(el("span", `state ${m.status}`, STATE[m.status] || m.status));
     if (m.status === "sent" && m.sent_at) {
@@ -75,7 +81,7 @@
       d.append(b);
       st.append(d);
     }
-    tr.append(time, place, title, price, el("td", "", r.kind), el("td", "num r", A.ping(r)), ct, st);
+    tr.append(time, title, price, el("td", "num r", A.ping(r)), ct, fee, st);
     return tr;
   }
 
