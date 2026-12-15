@@ -268,3 +268,4 @@ h1{font-size:1.05rem;white-space:nowrap}
   .pill #run-text{display:none}.pill{padding:8px}
   .run{width:auto}
 }
+@media(max-width:760px){.sub.place{display:block}}  /* 符合通知：手機上也要看得到縣市、行政區 */
