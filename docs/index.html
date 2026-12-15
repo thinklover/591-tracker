@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ea580c'/%3E%3Cpath d='M9 16.5 16 10l7 6.5V23a1 1 0 0 1-1 1h-4v-5h-4v5h-4a1 1 0 0 1-1-1z' fill='%23fff'/%3E%3C/svg%3E">
 <!-- 修改 css/js 後請更新 ?v=，避免瀏覽器混用新舊快取 -->
-<link rel="stylesheet" href="style.css?v=20261215a">
+<link rel="stylesheet" href="style.css?v=20261215b">
 </head>
 <body>
 <header class="topbar">
@@ -100,6 +100,10 @@
       </label>
       <label>行政區<select name="district"><option value="">全部</option></select></label>
       <label>類型<select name="kind"><option value="">全部</option></select></label>
+      <label>首次看到<select name="seen">
+        <option value="">不限</option><option value="1">24 小時內</option><option value="3">3 天內</option>
+        <option value="7">7 天內</option><option value="30">30 天內</option>
+      </select></label>
       <label>租金（元）<span class="range"><input name="pmin" type="number" min="0" inputmode="numeric" placeholder="最低" aria-label="最低租金"><i>–</i><input name="pmax" type="number" min="0" inputmode="numeric" placeholder="最高" aria-label="最高租金"></span></label>
       <label>坪數<span class="range"><input name="amin" type="number" min="0" step="any" inputmode="decimal" placeholder="最小" aria-label="最小坪數"><i>–</i><input name="amax" type="number" min="0" step="any" inputmode="decimal" placeholder="最大" aria-label="最大坪數"></span></label>
       <label>排序<select name="sort">
@@ -209,9 +213,9 @@
   <button id="detail-close" class="close" type="button" aria-label="關閉">×</button>
   <div id="detail-body"></div>
 </dialog>
-<script src="config.js?v=20261215a"></script>
-<script src="xlsx.js?v=20261215a"></script>
-<script src="app.js?v=20261215a"></script>
-<script src="notify.js?v=20261215a"></script>
+<script src="config.js?v=20261215b"></script>
+<script src="xlsx.js?v=20261215b"></script>
+<script src="app.js?v=20261215b"></script>
+<script src="notify.js?v=20261215b"></script>
 </body>
 </html>
