@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 from scraper import __main__ as m
-from scraper.listings import age_minutes
+from scraper.listings import EmptyPageError, age_minutes
 
 
 class AgeTest(unittest.TestCase):
@@ -28,8 +28,11 @@ class AutoPagingTest(unittest.TestCase):
             self.assertIn("region=8", url)
             page = int(url.rsplit("page=", 1)[1])
             fetched.append(page)
-            if isinstance(ages_by_page.get(page), Exception):
-                raise ages_by_page[page]
+            v = ages_by_page.get(page)
+            if isinstance(v, list) and v and isinstance(v[0], Exception):  # 依序丟出／回傳
+                v = v.pop(0)
+            if isinstance(v, Exception):
+                raise v
             return fake_rows(page, ages_by_page.get(page, ["1分鐘內更新"])), total
         counts, errors = {}, []
         with mock.patch.object(m, "parse_list", parse), mock.patch.object(m.time, "sleep"):
@@ -61,6 +64,17 @@ class AutoPagingTest(unittest.TestCase):
                                                     4: RuntimeError("x"), 5: RuntimeError("x")})
         self.assertEqual(fetched, [1, 2, 3, 4, 5])
         self.assertEqual(len(errors), 3)
+
+    def test_retries_empty_page_once(self):
+        fetched, rows, errors = self.run_scrape(None, {2: [EmptyPageError("x"), "1分鐘內更新"],
+                                                       3: ["30分鐘內更新"]})
+        self.assertEqual((fetched, errors), ([1, 2, 2, 3], []))
+        self.assertEqual(len(rows), 3)
+
+    def test_empty_page_twice_is_error(self):
+        fetched, _, errors = self.run_scrape(3, {2: [EmptyPageError("x"), EmptyPageError("x")]})
+        self.assertEqual(fetched, [1, 2, 2, 3])
+        self.assertEqual(len(errors), 1)
 
     def test_empty_city(self):
         fetched, rows, errors = self.run_scrape(None, {1: []}, total=0)
