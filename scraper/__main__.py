@@ -13,12 +13,13 @@ from datetime import datetime, timezone
 
 from .db import open_store
 from .detail import DetailParseError, parse_detail
-from .listings import SOURCES, age_minutes, page_url, parse_list
+from .listings import SOURCES, EmptyPageError, age_minutes, page_url, parse_list
 from .regions import REGIONS, resolve
 from .fetch import Client, FetchError
 from .nuxt import NuxtParseError
 
 PAGE_DELAY = 2  # 每頁間隔秒數，避免對 591 造成負擔
+EMPTY_RETRY_DELAY = 5  # 591 回空頁時，等幾秒重抓一次
 MAX_PAGES = 15  # auto 模式的上限
 WINDOW_BUFFER = 10  # 分鐘；多往回抓一點，避免排程延遲或時間文字誤差而漏抓
 DEFAULT_WINDOW = 70  # 分鐘；找不到上次成功執行時（首次執行、dry run）
@@ -53,7 +54,12 @@ def scrape(client, source: str, region: int, pages: int | None, window: int,
             time.sleep(PAGE_DELAY)
         url = page_url(source, region, page)
         try:
-            page_rows, total = parse_list(source, client.fetch_html(url), region)
+            try:
+                page_rows, total = parse_list(source, client.fetch_html(url), region)
+            except EmptyPageError:  # 591 偶爾回一頁空的，隔幾秒重抓通常就正常
+                print(f"[{label}] 第 {page} 頁解析出 0 筆，{EMPTY_RETRY_DELAY} 秒後重抓", flush=True)
+                time.sleep(EMPTY_RETRY_DELAY)
+                page_rows, total = parse_list(source, client.fetch_html(url), region)
         except Exception as e:
             errors.append(f"{label} 第 {page} 頁：{type(e).__name__}: {e}"[:500])
             stat[str(page)] = 0
